@@ -40,11 +40,23 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove.tests
         GENERATE_INFOPLIST_FILE: YES
+  GrooveUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests/GrooveUITests]
+    dependencies:
+      - target: Groove
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Groove
 schemes:
   Groove:
     build:
       targets:
         Groove: all
         GrooveTests: [test]
+        GrooveUITests: [test]
     test:
-      targets: [GrooveTests]
+      targets: [GrooveTests, GrooveUITests]

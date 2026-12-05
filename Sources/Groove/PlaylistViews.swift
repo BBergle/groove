@@ -11,19 +11,21 @@ struct PlaylistsGrid: View {
     @State private var error: String?
 
     var body: some View {
-        LazyVGrid(columns: gridColumns, spacing: 60) {
+        LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
             Button { naming = true } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12).fill(.quaternary)
-                    Image(systemName: "plus").font(.system(size: 80)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quaternary)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay { Image(systemName: "plus").font(.system(size: 80)).foregroundStyle(.secondary) }
+                        .hoverEffect(.highlight)
+                        .padding(.bottom, 22)
+                    Text("New Playlist").font(.callout)
                 }
-                .frame(width: 300, height: 300)
             }
             .buttonStyle(.borderless)
-            .overlayCaption("New Playlist", nil, width: 300)
             ForEach(playlists) { playlist in
                 NavigationLink(value: Route.playlist(playlist.id)) {
-                    CoverImage(coverId: playlist.coverArt, size: 300)
+                    Tile(coverId: playlist.coverArt, title: playlist.name, subtitle: "\(playlist.songCount) songs")
                 }
                 .buttonStyle(.borderless)
                 .contextMenu {
@@ -31,7 +33,6 @@ struct PlaylistsGrid: View {
                         Button("Delete Playlist", systemImage: "trash", role: .destructive) { deleting = playlist }
                     }
                 }
-                .overlayCaption(playlist.name, "\(playlist.songCount) songs", width: 300)
             }
         }
         .task(id: actions.playlistsChanged) { await load() }
@@ -95,7 +96,6 @@ struct PlaylistView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 80)
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
             } else {
@@ -134,29 +134,21 @@ struct FavoritesView: View {
                     }
                     TrackList(songs: starred.song)
                 }
-                row("Albums", starred.album) { AlbumCard(album: $0, size: 240) }
-                row("Artists", starred.artist) { ArtistCard(artist: $0, size: 240) }
+                if !starred.album.isEmpty {
+                    Shelf(title: "Albums", columns: 4) { ForEach(starred.album) { AlbumCard(album: $0) } }
+                }
+                if !starred.artist.isEmpty {
+                    Shelf(title: "Artists", columns: 5) { ForEach(starred.artist) { ArtistCard(artist: $0) } }
+                }
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
             } else {
                 ProgressView()
             }
         }
-        .padding(.horizontal, 80)
         .task {
             guard let client = account.client else { return }
             do { starred = try await client.starred() } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    @ViewBuilder
-    private func row<Item: Identifiable, Card: View>(_ title: String, _ items: [Item],
-                                                      @ViewBuilder card: @escaping (Item) -> Card) -> some View {
-        if !items.isEmpty {
-            Text(title).font(.title3.bold())
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 40) { ForEach(items) { card($0) } }.padding(.vertical, 30)
-            }
         }
     }
 }

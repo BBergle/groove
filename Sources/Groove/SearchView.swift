@@ -9,11 +9,19 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             if let result {
-                shelf("Artists", result.artist) { ArtistCard(artist: $0, size: 240) }
-                shelf("Albums", result.album) { AlbumCard(album: $0, size: 240) }
-                if !result.song.isEmpty {
-                    Text("Songs").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                    TrackList(songs: result.song)
+                LazyVStack(alignment: .leading, spacing: 60) {
+                    if !result.artist.isEmpty {
+                        Shelf(title: "Artists", columns: 6) { ForEach(result.artist) { ArtistCard(artist: $0) } }
+                    }
+                    if !result.album.isEmpty {
+                        Shelf(title: "Albums") { ForEach(result.album) { AlbumCard(album: $0) } }
+                    }
+                    if !result.song.isEmpty {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Songs").font(.title3.bold())
+                            TrackList(songs: result.song)
+                        }
+                    }
                 }
             }
         }
@@ -23,17 +31,6 @@ struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(300))  // wait for typing to pause
             guard !Task.isCancelled else { return }
             result = try? await client.search(query)
-        }
-    }
-
-    @ViewBuilder
-    private func shelf<Item: Identifiable, Card: View>(_ title: String, _ items: [Item],
-                                                        @ViewBuilder card: @escaping (Item) -> Card) -> some View {
-        if !items.isEmpty {
-            Text(title).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 40) { ForEach(items) { card($0) } }.padding(.vertical, 30)
-            }
         }
     }
 }

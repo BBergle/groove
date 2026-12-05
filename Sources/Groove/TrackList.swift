@@ -10,14 +10,14 @@ struct TrackList<Extra: View>: View {
     @ViewBuilder var extra: (Int, Song) -> Extra
 
     var body: some View {
-        LazyVStack(spacing: 4) {
+        LazyVStack(spacing: 2) {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
                 if let disc = discHeading(at: index) {
                     Text("Disc \(disc)").font(.callout.bold()).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, index == 0 ? 0 : 24)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, index == 0 ? 0 : 24)
                 }
                 Button { playback.setQueue(songs, startIndex: index) } label: { row(song) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowButtonStyle())
                     .contextMenu {
                         SongMenu(song: song)
                         extra(index, song)
@@ -48,7 +48,7 @@ struct TrackList<Extra: View>: View {
             }
             Spacer()
             if actions.isStarred(song) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink) }
-            if playback.current?.id == song.id { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.pink) }
+            if playback.current?.id == song.id { Image(systemName: "speaker.wave.2.fill") }
             Text(clock(song.duration)).foregroundStyle(.secondary).monospacedDigit()
         }
     }

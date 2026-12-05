@@ -23,7 +23,7 @@ struct UpNextView: View {
                             Spacer()
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowButtonStyle())
                     .contextMenu {
                         Button("Move Up", systemImage: "arrow.up") { playback.move(entry, by: -1) }
                         Button("Move Down", systemImage: "arrow.down") { playback.move(entry, by: 1) }

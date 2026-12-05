@@ -1,27 +1,39 @@
 import SwiftUI
 
-/// Server cover art at `size` points, with a quiet placeholder.
-// ponytail: no cache yet; signed URLs change salt per request so URLCache can't key them (M4).
+/// Server cover art, square (or round for artists). With no `size` it fills the width it is given.
 struct CoverImage: View {
     @Environment(Account.self) private var account
     let coverId: String?
-    var size: CGFloat
+    var size: CGFloat? = nil
+    var round = false
+    @State private var loaded: UIImage?
 
-    var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            ZStack {
-                Rectangle().fill(.quaternary)
-                Image(systemName: "music.note").font(.system(size: size / 4)).foregroundStyle(.secondary)
-            }
+    /// A few fixed sizes, so the same cover is fetched and cached once for every place it shows.
+    private var pixels: Int {
+        switch size ?? 320 {
+        case ..<100: 200
+        case ..<360: 720
+        default: 1000
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private var url: URL? {
-        guard let coverId, let client = account.client else { return nil }
-        return client.coverURL(coverId, size: Int(size * 2))
+    var body: some View {
+        let image = loaded ?? coverId.flatMap { CoverCache.shared.cached($0, pixels: pixels) }
+        Rectangle()
+            .fill(.quaternary)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: round ? "music.mic" : "music.note").font(.title).foregroundStyle(.secondary)
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(width: size, height: size)
+            .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous)))
+            .task(id: coverId.map { "\($0)-\(pixels)" }) {
+                guard let coverId, let client = account.client else { loaded = nil; return }
+                loaded = await CoverCache.shared.image(coverId, pixels: pixels, client: client)
+            }
     }
 }

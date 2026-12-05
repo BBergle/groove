@@ -35,6 +35,7 @@ struct NowPlayingView: View {
                 .padding(.horizontal, 80)
                 .padding(.top, 150)  // below the tab bar
                 .padding(.bottom, 60)
+                .onPlayPauseCommand { playback.toggle() }
                 .onMoveCommand { direction in
                     switch direction {
                     case .left: playback.skip(by: -10)
@@ -102,9 +103,6 @@ struct NowPlayingView: View {
             }
             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 36) {
-                Button { playback.previous() } label: { Image(systemName: "backward.fill") }
-                Button { playback.toggle() } label: { Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill") }
-                Button { playback.next() } label: { Image(systemName: "forward.fill") }
                 Spacer()
                 Button { favorite(song) } label: { Image(systemName: starred.contains(song.id) ? "heart.fill" : "heart") }
                 Button { toggle(.lyrics) } label: { Image(systemName: "quote.bubble") }

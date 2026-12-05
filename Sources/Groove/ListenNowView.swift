@@ -5,10 +5,10 @@ import SwiftUI
 struct ListenNowView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
-    @State private var shelves: [Shelf] = []
+    @State private var shelves: [Row] = []
     @State private var loaded = false
 
-    struct Shelf: Identifiable {
+    struct Row: Identifiable {
         let id: AlbumListType
         let title: String
         var albums: [Album]
@@ -23,29 +23,13 @@ struct ListenNowView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 50) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Listen Now").font(.largeTitle.bold())
-                    Spacer()
-                    Button { playback.shuffleLibrary() } label: { Label("Shuffle Library", systemImage: "shuffle") }
-                }
-                .padding(.horizontal, 80)
-                ForEach(shelves) { shelf in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(shelf.title).font(.title3.bold()).padding(.horizontal, 80)
-                        ScrollView(.horizontal) {
-                            LazyHStack(spacing: 48) {
-                                ForEach(shelf.albums) { AlbumCard(album: $0, size: 300) }
-                            }
-                            .padding(.horizontal, 80)
-                            .padding(.vertical, 30)
-                        }
-                        .scrollClipDisabled()
-                    }
+            LazyVStack(alignment: .leading, spacing: 60) {
+                Button { playback.shuffleLibrary() } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                ForEach(shelves) { row in
+                    Shelf(title: row.title) { ForEach(row.albums) { AlbumCard(album: $0) } }
                 }
                 if loaded && shelves.isEmpty {
-                    Text("Play something from your Library and it shows up here.")
-                        .foregroundStyle(.secondary).padding(.horizontal, 80)
+                    Text("Play something from your Library and it shows up here.").foregroundStyle(.secondary)
                 }
             }
         }
@@ -54,7 +38,7 @@ struct ListenNowView: View {
 
     private func load() async {
         guard let client = account.client else { return }
-        var found: [Shelf] = []
+        var found: [Row] = []
         await withTaskGroup(of: (Int, [Album]).self) { group in
             for (index, (type, _)) in Self.plan.enumerated() {
                 group.addTask { (index, (try? await client.albumList(type, size: 20)) ?? []) }
@@ -62,7 +46,7 @@ struct ListenNowView: View {
             var results: [Int: [Album]] = [:]
             for await (index, albums) in group { results[index] = albums }
             for (index, (type, title)) in Self.plan.enumerated() {
-                if let albums = results[index], !albums.isEmpty { found.append(Shelf(id: type, title: title, albums: albums)) }
+                if let albums = results[index], !albums.isEmpty { found.append(Row(id: type, title: title, albums: albums)) }
             }
         }
         shelves = found

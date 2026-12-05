@@ -15,7 +15,6 @@ struct AlbumView: View {
                     header(album)
                     tracks(album)
                 }
-                .padding(.horizontal, 80)
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
             } else {
@@ -35,7 +34,7 @@ struct AlbumView: View {
             NavigationLink(value: Route.artist(album.artistId ?? "")) {
                 Text(album.displayArtist ?? album.artist).foregroundStyle(.pink)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
             .disabled(album.artistId == nil)
             Text(details(album)).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 12) {
@@ -55,7 +54,7 @@ struct AlbumView: View {
     }
 
     private func tracks(_ album: Album) -> some View {
-        ScrollView { TrackList(songs: album.song, numbered: true) }
+        ScrollView { TrackList(songs: album.song, numbered: true) }.focusSection()
     }
 
     private func details(_ album: Album) -> String {
