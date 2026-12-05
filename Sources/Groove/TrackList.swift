@@ -8,6 +8,8 @@ struct TrackList<Extra: View>: View {
     /// Album pages number by track; other lists show each song's cover and artist.
     var numbered = false
     @ViewBuilder var extra: (Int, Song) -> Extra
+    @FocusState private var focusedRow: Int?
+    @Environment(\.returnsFromNowPlaying) private var returns
 
     var body: some View {
         LazyVStack(spacing: 6) {
@@ -18,10 +20,20 @@ struct TrackList<Extra: View>: View {
                 }
                 Button { playback.setQueue(songs, startIndex: index) } label: { row(song) }
                     .buttonStyle(RowButtonStyle())
+                    .focused($focusedRow, equals: index)
                     .contextMenu {
                         SongMenu(song: song)
                         extra(index, song)
                     }
+            }
+        }
+        // Back from Now Playing, focus lands on the song playing (the one picked, unless the album
+        // has moved on) rather than on the tab bar.
+        .onChange(of: returns) {
+            guard let playing = songs.firstIndex(where: { $0.id == playback.current?.id }) else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))  // after the tab switch settles
+                focusedRow = playing
             }
         }
     }

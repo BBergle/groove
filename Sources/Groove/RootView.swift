@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var tab = TabChoice.home
     /// The tab a song was picked on; Menu on Now Playing goes back there (to the same page).
     @State private var cameFrom: TabChoice?
+    @State private var returns = 0
     @State private var homePath: [Route] = []
     @State private var libraryPath: [Route] = []
     @State private var searchPath: [Route] = []
@@ -19,7 +20,7 @@ struct RootView: View {
         TabView(selection: $tab) {
             if playback.current != nil {
                 Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) {
-                    NowPlayingView().onExitCommand(perform: cameFrom.map { from in { tab = from } })
+                    NowPlayingView().onExitCommand(perform: cameFrom.map { from in { tab = from; returns += 1 } })
                 }
             }
             Tab("Home", systemImage: "house", value: TabChoice.home) { browsing($homePath) { HomeView() } }
@@ -27,6 +28,7 @@ struct RootView: View {
             Tab(value: TabChoice.search, role: .search) { browsing($searchPath) { SearchView() } }
             Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }
         }
+        .environment(\.returnsFromNowPlaying, returns)
         .onChange(of: playback.queueStarts) {
             if tab != .nowPlaying { cameFrom = tab }
             tab = .nowPlaying
@@ -81,4 +83,9 @@ struct SettingsView: View {
 struct SongBatch: Identifiable {
     let songs: [Song]
     var id: String { songs.map(\.id).joined(separator: ",") }
+}
+
+extension EnvironmentValues {
+    /// Goes up each time Menu on Now Playing goes back to where the song was picked.
+    @Entry var returnsFromNowPlaying = 0
 }
