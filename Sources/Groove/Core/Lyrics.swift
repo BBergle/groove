@@ -7,6 +7,23 @@ struct Lyrics: Sendable, Equatable {
 
     var isEmpty: Bool { !lines.contains { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty } }
 
+    /// Blank lines kept only where they mark a real pause (5 s or more before the next line),
+    /// which the lyrics view shows as ♪; shorter blanks are just spacing in the file.
+    func trimmingShortPauses() -> Lyrics {
+        guard synced else { return self }
+        var kept: [LyricLine] = []
+        for (i, line) in lines.enumerated() {
+            let blank = line.text.trimmingCharacters(in: .whitespaces).isEmpty
+            if blank {
+                let next = lines[(i + 1)...].first { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                guard kept.last.map({ !$0.text.isEmpty }) ?? false,
+                      let start = line.startMs, let nextStart = next?.startMs, nextStart - start >= 5_000 else { continue }
+            }
+            kept.append(line)
+        }
+        return Lyrics(synced: true, lines: kept)
+    }
+
     /// The line being sung at `ms`: the last line that has started.
     func lineIndex(at ms: Int) -> Int? {
         guard synced else { return nil }

@@ -23,6 +23,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lyrics.lineIndex(at: 9800), 2)
     }
 
+    func testShortPausesAreDroppedLongOnesKept() throws {
+        let lyrics = try XCTUnwrap(parseLRC("[00:01.00]One\n[00:02.00]\n[00:03.00]Two\n[00:04.00]\n[00:20.00]Three"))
+        XCTAssertEqual(lyrics.trimmingShortPauses().lines.map(\.text), ["One", "Two", "", "Three"])
+    }
+
     func testLRCWithoutStampsIsPlain() throws {
         let lyrics = try XCTUnwrap(parseLRC("Line one\nLine two"))
         XCTAssertFalse(lyrics.synced)

@@ -8,10 +8,17 @@ struct NowPlayingView: View {
     @Environment(Account.self) private var account
     @State private var lyrics = LyricsModel()
     @State private var colors = CoverPalette.quiet
-    @State private var panel = Panel.lyrics
+    @State private var panel = NowPlayingView.initialPanel
     @State private var starred: Set<String> = []
 
-    enum Panel { case lyrics, upNext, audio, none }
+    enum Panel: String { case lyrics, upNext, audio, none }
+
+    private static var initialPanel: Panel {
+        #if DEBUG
+        if let name = ProcessInfo.processInfo.environment["GROOVE_TEST_PANEL"], let panel = Panel(rawValue: name) { return panel }
+        #endif
+        return .lyrics
+    }
 
     var body: some View {
         ZStack {
@@ -26,7 +33,8 @@ struct NowPlayingView: View {
                     controls(song)
                 }
                 .padding(.horizontal, 80)
-                .padding(.vertical, 40)
+                .padding(.top, 150)  // below the tab bar
+                .padding(.bottom, 60)
                 .onMoveCommand { direction in
                     switch direction {
                     case .left: playback.skip(by: -10)
@@ -74,12 +82,12 @@ struct NowPlayingView: View {
 
     private func songInfo(_ song: Song, compact: Bool) -> some View {
         VStack(alignment: compact ? .leading : .center, spacing: 16) {
-            CoverImage(coverId: song.coverArt, size: compact ? 460 : 640)
+            CoverImage(coverId: song.coverArt, size: compact ? 440 : 500)
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
-            Text(song.title).font(.title2.bold()).lineLimit(2)
+            Text(song.title).font(.title2.bold()).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(width: compact ? 460 : 900)
+        .frame(width: compact ? 440 : 900)
         .animation(.smooth, value: compact)
     }
 

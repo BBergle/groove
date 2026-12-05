@@ -10,10 +10,17 @@ struct AudioDetailsView: View {
         let audio = playback.audio
         let song = playback.current
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 18) {
                 Text("Audio Details").font(.title3.bold())
+                let warnings = warnings(audio)
+                if warnings.isEmpty {
+                    Label("Bit-for-bit path: no conversion, no fold-down", systemImage: "checkmark.seal").foregroundStyle(.green).font(.callout)
+                }
+                ForEach(warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.yellow).font(.callout)
+                }
                 section("File", [
-                    ("Codec", [audio.sourceCodec, song?.suffix?.uppercased()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")),
+                    ("Codec", codec(audio, song)),
                     ("Sample rate", hz(audio.sourceRate)),
                     ("Bit depth", song?.bitDepth.map { "\($0)-bit" } ?? "Unknown"),
                     ("Channels", "\(audio.sourceChannels) · \(audio.sourceLayout)"),
@@ -30,9 +37,6 @@ struct AudioDetailsView: View {
                     ("Rendering", output.renderingMode + (output.spatialAudio ? " · Spatial Audio on" : "")),
                     ("Latency", "\(output.latencyMs) ms"),
                 ])
-                ForEach(warnings(audio), id: \.self) { warning in
-                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.yellow)
-                }
             }
             .focusable()
         }
@@ -56,16 +60,23 @@ struct AudioDetailsView: View {
     }
 
     private func section(_ title: String, _ rows: [(String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout.bold()).foregroundStyle(.secondary)
             ForEach(rows, id: \.0) { row in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(row.0).frame(width: 260, alignment: .leading).foregroundStyle(.secondary)
+                    Text(row.0).frame(width: 220, alignment: .leading).foregroundStyle(.secondary)
                     Text(row.1)
                 }
-                .font(.callout)
+                .font(.caption)
             }
         }
+    }
+
+    /// "FLAC", or "ALAC (m4a)" when the container says more than the codec.
+    private func codec(_ audio: AudioDetails, _ song: Song?) -> String {
+        let suffix = song?.suffix?.lowercased() ?? ""
+        guard !audio.sourceCodec.isEmpty else { return suffix.uppercased() }
+        return suffix.isEmpty || suffix == audio.sourceCodec.lowercased() ? audio.sourceCodec : "\(audio.sourceCodec) (\(suffix))"
     }
 
     private func hz(_ rate: Double) -> String {

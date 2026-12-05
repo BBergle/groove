@@ -33,6 +33,6 @@ final class LyricsModel {
             if order.count > 20 { cache.removeValue(forKey: order.removeFirst()) }
         }
         guard songId == song.id else { return }  // the song changed while this looked
-        lyrics = found
+        lyrics = found?.trimmingShortPauses()
     }
 }

@@ -222,6 +222,7 @@ final class Playback {
             sendNext()
         }
         positionMs = Int(position.seconds * 1000)
+        if ticks % 5 == 0, audio != engine.details { audio = engine.details }
         // A play counts once half the song, or four minutes, has been heard (Last.fm's rule).
         if let entry = currentEntry, scrobbled != entry.id, durationMs > 30_000,
            positionMs >= min(durationMs / 2, 240_000) {
