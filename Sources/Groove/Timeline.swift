@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Now Playing's progress bar. It takes focus like the buttons: while focused it thickens; a click
-/// left or right goes to the previous or next song, and holding left or right jumps 10 seconds at
-/// a time until let go.
+/// left or right goes to the previous or next song, holding left or right jumps 10 seconds at a
+/// time until let go, and sliding a thumb across the clickpad scrubs.
 struct Timeline: View {
     @Environment(Playback.self) private var playback
     /// Owned by Now Playing, which focuses the bar when a new queue starts.
@@ -34,7 +34,7 @@ struct Timeline: View {
         .focusable()
         .focused(focus)
         .focusEffectDisabled()
-        .background { RemoteArrows(active: focused, click: click, hold: hold) }
+        .background { RemoteArrows(active: focused, click: click, hold: hold, slide: { playback.skip(by: $0 * 10) }) }
         .animation(.easeOut(duration: 0.15), value: focused)
     }
 
@@ -53,14 +53,16 @@ struct Timeline: View {
     }
 }
 
-/// Left and right clicks and holds on the remote, which SwiftUI can't tell apart (its move command
-/// comes once, on release, and swipes send it too). Recognizers on the window see the real presses;
-/// they only take them while `active`, so focus moves normally everywhere else.
+/// Left and right clicks, holds and slides on the remote, which SwiftUI can't tell apart (its move
+/// command comes once, on release, for clicks and swipes alike). Recognizers on the window see the
+/// real presses and touches; they only take them while `active`, so focus moves normally elsewhere.
 private struct RemoteArrows: UIViewRepresentable {
     let active: Bool
     let click: (_ forward: Bool) -> Void
     /// true or false when a hold starts (forward or back), nil when it ends.
     let hold: (_ forward: Bool?) -> Void
+    /// Steps slid across the clickpad: positive forward.
+    let slide: (_ steps: Double) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> Host { Host(coordinator: context.coordinator) }
@@ -68,6 +70,7 @@ private struct RemoteArrows: UIViewRepresentable {
         context.coordinator.active = active
         context.coordinator.click = click
         context.coordinator.hold = hold
+        context.coordinator.slide = slide
     }
     static func dismantleUIView(_ view: Host, coordinator: Coordinator) { coordinator.detach() }
 
@@ -82,11 +85,20 @@ private struct RemoteArrows: UIViewRepresentable {
         var active = false
         var click: (Bool) -> Void = { _ in }
         var hold: (Bool?) -> Void = { _ in }
+        var slide: (Double) -> Void = { _ in }
         private var recognizers: [UIGestureRecognizer] = []
+        private var slid: CGFloat = 0
+        // ponytail: calibration knob; how far a thumb travels per 10-second step, in window points.
+        private let stepDistance: CGFloat = 150
 
         func attach(to window: UIWindow?) {
             detach()
             guard let window else { return }
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
+            pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+            pan.delegate = self
+            window.addGestureRecognizer(pan)
+            recognizers.append(pan)
             for forward in [false, true] {
                 let press = NSNumber(value: (forward ? UIPress.PressType.rightArrow : .leftArrow).rawValue)
                 let long = UILongPressGestureRecognizer(target: self, action: forward ? #selector(holdRight) : #selector(holdLeft))
@@ -108,7 +120,24 @@ private struct RemoteArrows: UIViewRepresentable {
             recognizers = []
         }
 
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool { active }
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard active else { return false }
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)  // up and down still move focus off the bar
+        }
+
+        /// One step each time the thumb has travelled `stepDistance` since the last.
+        @objc private func panned(_ pan: UIPanGestureRecognizer) {
+            switch pan.state {
+            case .began: slid = 0
+            case .changed:
+                let x = pan.translation(in: pan.view).x
+                let steps = ((x - slid) / stepDistance).rounded(.towardZero)
+                if steps != 0 { slide(steps); slid += steps * stepDistance }
+            default: break
+            }
+        }
 
         @objc private func clickLeft() { click(false) }
         @objc private func clickRight() { click(true) }

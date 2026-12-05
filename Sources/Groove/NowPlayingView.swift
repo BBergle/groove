@@ -203,7 +203,14 @@ private struct RemoteActivity: UIViewRepresentable {
             recognizer = nil
         }
 
-        @objc private func fired(_ r: UILongPressGestureRecognizer) { if r.state == .began { touched() } }
+        @objc private func fired(_ r: UILongPressGestureRecognizer) {
+            guard r.state == .began else { return }
+            touched()
+            // Let go at once: a thumb resting on the clickpad would otherwise keep this gesture
+            // alive and hold up every other press, play/pause included.
+            r.isEnabled = false
+            r.isEnabled = true
+        }
 
         /// Awake, everything else sees the press too; asleep, nothing does.
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
