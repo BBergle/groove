@@ -118,6 +118,33 @@ final class EngineTests: XCTestCase {
         XCTAssertLessThan(db, -90, "Residual around the join is \(db) dB")
     }
 
+    /// Crossfade gains land on exact frames: equal-power fade-in from the first frame, fade-out
+    /// over the last frames, and the engine learns where the fade-out starts.
+    func testFadesAreSampleExact() throws {
+        let rate = 48_000.0
+        let file = try write("flat.caf", rate: rate, frames: 48_000) { _, _ in 1 }
+        let run = try run(file, then: nil)
+        run.fadeInFrames = 4_800          // 0.1 s in
+        run.armFadeOut(seconds: 0.25)     // 12,000 frames out
+        let out = drain(run).samples
+        XCTAssertEqual(out.count, 48_000)
+        XCTAssertEqual(out[0], 0, accuracy: 1e-6)
+        XCTAssertEqual(out[2_400], Float(sin(Double.pi / 4)), accuracy: 1e-4)      // halfway in: -3 dB
+        XCTAssertEqual(out[10_000], 1, accuracy: 1e-6)                             // between the fades
+        XCTAssertEqual(run.fadeStartOutputFrame, 36_000)
+        XCTAssertEqual(out[36_000 + 6_000], Float(cos(Double.pi / 4)), accuracy: 1e-4)  // halfway out
+        XCTAssertLessThan(out[47_999], 0.001)
+    }
+
+    /// The fade-out start is reported on the output clock when converting 44.1 kHz to 48 kHz.
+    func testFadeStartIsOnTheOutputClock() throws {
+        let file = try write("flat44.caf", rate: 44_100, frames: 44_100) { _, _ in 0.5 }
+        let run = try run(file, then: nil, outputRate: 48_000)
+        run.armFadeOut(seconds: 0.5)
+        _ = drain(run)
+        XCTAssertEqual(Double(run.fadeStartOutputFrame ?? 0), 24_000, accuracy: 2)
+    }
+
     /// 5.1 labeled with rear surrounds plays labeled as standard surrounds, samples untouched.
     func testRearSurroundFiveOneIsRelabeled() throws {
         let six = try write("six.caf", rate: 48_000, frames: 4_800, channels: 6, layout: kAudioChannelLayoutTag_WAVE_5_1_B) { i, c in

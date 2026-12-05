@@ -14,6 +14,8 @@ enum NextTrack: Sendable, Equatable {
     /// There is one, but its file is still downloading.
     case pending
     case ready(TrackFile)
+    /// Blend into this track over `seconds`: the current one fades out as it fades in.
+    case crossfade(TrackFile, seconds: Double)
 }
 
 /// Where playback is: the queue entry whose sound is coming out now, and how far into it.
@@ -24,15 +26,14 @@ struct EnginePosition: Sendable, Equatable {
 
 /// Groove's player. Each track is decoded in half-second chunks on a background queue, converted
 /// to the hardware sample rate with Apple's best converter only when the rates differ, and
-/// scheduled back to back on one AVAudioPlayerNode, so consecutive tracks join sample-exactly.
+/// scheduled back to back on an AVAudioPlayerNode, so consecutive tracks join sample-exactly.
 ///
-/// The graph is player → main mixer → output. The player runs at the hardware rate with the track's
-/// own channel layout (5.1 stays 5.1); the mixer maps channels by their labels to what the output
-/// offers. A "run" is a stretch of consecutive tracks that share sample rate and channel layout:
-/// they share one converter and play gaplessly. A track with another format starts a new run,
-/// which costs a moment of silence at the join.
-// ponytail: format changes between tracks leave a short gap; a second player node prepared ahead
-// would hide it, and is also what crossfade needs.
+/// The graph is two players ("decks") → main mixer → output. A deck plays at the hardware rate with
+/// its track's own channel layout (5.1 stays 5.1); the mixer maps channels by their labels to what
+/// the output offers. A "run" is a stretch of consecutive tracks that share sample rate and channel
+/// layout: they share one converter and play gaplessly on one deck. A crossfade starts the next
+/// track on the other deck, timed to the exact frame where the fade-out begins. A track with
+/// another format and no crossfade starts a new run: a moment of silence at that join only.
 final class AudioEngine: @unchecked Sendable {
     /// Called on the main queue when the last track ends or a track cannot be played.
     var onEnded: (@MainActor @Sendable () -> Void)?
@@ -40,37 +41,57 @@ final class AudioEngine: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "groove.audio", qos: .userInteractive)
     private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
+    private let decks = [Deck(), Deck()]
     private let log = Logger(subsystem: "com.bbergle.groove", category: "audio")
 
     // Everything below belongs to `queue`, except what `shared` guards.
-    private var run: Run?
-    private var playerFormat: AVAudioFormat?
-    private var generation = 0
-    private var outstanding = 0
+    /// The deck playing the current track; the other one is idle or finishing a fade-out.
+    private var active = 0
     private var paused = false
     private var configurationObserver: NSObjectProtocol?
 
-    /// What the main thread reads: the timeline of tracks on the player's clock.
+    /// What the main thread reads: each deck's timeline of tracks on its own clock.
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
 
     private struct Shared {
-        var timeline: [Mark] = []
+        /// Timelines of the decks, oldest first; the newest one being heard wins.
+        var views: [DeckView] = []
         var outputRate: Double = 48_000
         var ended = false
         var lastPosition: EnginePosition?
         var details = AudioDetails()
     }
 
-    /// Where a track starts on the player's sample clock, and what point of the track that is.
+    private struct DeckView: @unchecked Sendable {
+        let player: AVAudioPlayerNode
+        var timeline: [Mark]
+    }
+
+    /// Where a track starts on a deck's sample clock, and what point of the track that is.
     private struct Mark {
         let track: TrackFile
         let playerFrame: AVAudioFramePosition
         let trackSeconds: Double
     }
 
+    /// One player with its run. Lives on `queue`.
+    private final class Deck: @unchecked Sendable {
+        let player = AVAudioPlayerNode()
+        var format: AVAudioFormat?
+        var run: Run?
+        var generation = 0
+        var outstanding = 0
+        /// Fading out under the next track: when its run ends it just goes quiet.
+        var fading = false
+        /// The next track has been started on the other deck for this deck's fade-out.
+        var handedOver = false
+    }
+
+    private var deck: Deck { decks[active] }
+    private var otherDeck: Deck { decks[1 - active] }
+
     init() {
-        engine.attach(player)
+        for deck in decks { engine.attach(deck.player) }
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             self?.queue.async { self?.recoverFromConfigurationChange() }
@@ -89,7 +110,8 @@ final class AudioEngine: @unchecked Sendable {
     /// caller sends the next one again.
     func setNext(_ next: NextTrack, after entry: UUID) {
         queue.async {
-            guard let run = self.run, !run.finishing, run.sources.first?.track.entry == entry else { return }
+            let deck = self.deck
+            guard let run = deck.run, !run.finishing, !deck.handedOver, run.sources.first?.track.entry == entry else { return }
             if run.starved, case .ready(let track) = next {
                 // The sound ran dry waiting for this file, and the player's clock ran on through the
                 // silence: start the track afresh so positions stay true.
@@ -97,23 +119,24 @@ final class AudioEngine: @unchecked Sendable {
                 return
             }
             run.next = next
-            if run.waiting { self.fill() }
+            if case .crossfade(_, let seconds) = next { run.armFadeOut(seconds: seconds) }
+            if run.waiting { self.fill(deck) }
         }
     }
 
     func pause() {
         queue.async {
             self.paused = true
-            self.player.pause()
+            for deck in self.decks { deck.player.pause() }
         }
     }
 
     func resume() {
         queue.async {
-            guard self.run != nil else { return }
+            guard self.deck.run != nil else { return }
             self.paused = false
             if !self.engine.isRunning { try? self.engine.start() }
-            self.player.play()
+            for deck in self.decks where deck.run != nil { deck.player.play() }
         }
     }
 
@@ -123,58 +146,47 @@ final class AudioEngine: @unchecked Sendable {
 
     // MARK: Reading (any thread)
 
-    var isPlaying: Bool { player.isPlaying && engine.isRunning }
+    var isPlaying: Bool { engine.isRunning && decks.contains { $0.player.isPlaying } }
     var hasEnded: Bool { shared.withLock { $0.ended } }
     /// A track is loaded (playing or paused), so resuming makes sense.
-    var hasTrack: Bool { shared.withLock { !$0.timeline.isEmpty } }
+    var hasTrack: Bool { shared.withLock { !$0.views.isEmpty } }
     var details: AudioDetails { shared.withLock { $0.details } }
 
-    /// The entry being heard now and how far into it, allowing for the output's latency.
+    /// The entry being heard now and how far into it, allowing for the output's latency. During a
+    /// crossfade that is the incoming track as soon as its first frame is heard.
     func position() -> EnginePosition? {
-        let (timeline, rate, last) = shared.withLock { ($0.timeline, $0.outputRate, $0.lastPosition) }
-        guard !timeline.isEmpty else { return last }
-        guard let nodeTime = player.lastRenderTime, nodeTime.isSampleTimeValid,
-              let playerTime = player.playerTime(forNodeTime: nodeTime) else {
-            return last ?? EnginePosition(entry: timeline[0].track.entry, seconds: timeline[0].trackSeconds)
+        let (views, rate, last) = shared.withLock { ($0.views, $0.outputRate, $0.lastPosition) }
+        for view in views.reversed() where !view.timeline.isEmpty {
+            guard let nodeTime = view.player.lastRenderTime, nodeTime.isSampleTimeValid,
+                  let playerTime = view.player.playerTime(forNodeTime: nodeTime) else { continue }
+            let latency = AVAudioFramePosition(view.player.outputPresentationLatency * rate)
+            let heard = playerTime.sampleTime - latency
+            guard heard >= 0 || view.timeline[0].playerFrame > 0 || views.count == 1 else { continue }
+            let mark = view.timeline.last { $0.playerFrame <= max(0, heard) } ?? view.timeline[0]
+            let seconds = mark.trackSeconds + Double(max(0, heard - mark.playerFrame)) / rate
+            let position = EnginePosition(entry: mark.track.entry, seconds: seconds)
+            shared.withLock { $0.lastPosition = position }
+            return position
         }
-        let latency = AVAudioFramePosition((player.outputPresentationLatency) * rate)
-        let heard = max(0, playerTime.sampleTime - latency)
-        let mark = timeline.last { $0.playerFrame <= heard } ?? timeline[0]
-        let seconds = mark.trackSeconds + Double(max(0, heard - mark.playerFrame)) / rate
-        let position = EnginePosition(entry: mark.track.entry, seconds: seconds)
-        shared.withLock { $0.lastPosition = position }
-        return position
+        if let first = views.last?.timeline.first, last == nil {
+            return EnginePosition(entry: first.track.entry, seconds: first.trackSeconds)
+        }
+        return last
     }
 
     // MARK: Runs (queue)
 
     private func begin(_ track: TrackFile, at seconds: Double, next: NextTrack, play: Bool) {
         reset()
-        let file: AVAudioFile
-        do {
-            file = try AVAudioFile(forReading: track.url)
-        } catch {
-            return fail(track.entry, "Couldn't open the file: \(error.localizedDescription)")
-        }
-        let format = TrackFormat(file.processingFormat)
-        let hardwareRate = AudioSession.prepare(sampleRate: format.sampleRate, channels: format.channels)
-        let outputRate = hardwareRate > 0 ? hardwareRate : format.sampleRate
-        guard let output = format.playerFormat(at: outputRate) else {
-            return fail(track.entry, "Groove can't play audio with \(format.channels) channels.")
-        }
-        connectPlayer(output)
-        let startFrame = AVAudioFramePosition(max(0, seconds) * format.sampleRate)
-        guard startFrame < file.length else { return finish() }
-        file.framePosition = startFrame
-        let run = Run(format: format, output: output, next: next)
-        run.sources.append(Source(track: track, file: file, startSeconds: Double(startFrame) / format.sampleRate))
-        self.run = run
+        guard let (run, startSeconds) = open(track, at: seconds, outputRate: nil, fadeIn: 0) else { return }
+        let deck = self.deck
+        connect(deck, run.output, restartingEngine: true)
+        deck.run = run
+        if case .crossfade(_, let seconds) = next { run.armFadeOut(seconds: seconds) }
         shared.withLock {
-            $0.outputRate = outputRate
             $0.ended = false
-            $0.timeline = [Mark(track: track, playerFrame: 0, trackSeconds: Double(startFrame) / format.sampleRate)]
-            $0.lastPosition = EnginePosition(entry: track.entry, seconds: Double(startFrame) / format.sampleRate)
-            $0.details = AudioDetails(source: format, sourceFile: file.fileFormat, output: output, converting: run.converter != nil)
+            $0.views = [DeckView(player: deck.player, timeline: [Mark(track: track, playerFrame: 0, trackSeconds: startSeconds)])]
+            $0.lastPosition = EnginePosition(entry: track.entry, seconds: startSeconds)
         }
         paused = !play
         do {
@@ -182,62 +194,112 @@ final class AudioEngine: @unchecked Sendable {
         } catch {
             return fail(track.entry, "The sound output wouldn't start: \(error.localizedDescription)")
         }
-        fill()
-        if play { player.play() }
-        log.info("Playing \(track.url.lastPathComponent, privacy: .public): \(format.description, privacy: .public) -> \(output.sampleRate) Hz, converter \(run.converter != nil)")
+        fill(deck)
+        if play { deck.player.play() }
     }
 
-    /// Stops everything scheduled and forgets the run; the engine itself keeps running so the
-    /// output (HDMI) stays locked.
-    private func reset() {
-        generation += 1
-        outstanding = 0
-        run = nil
-        player.stop()
+    /// Opens a track as a new run. `outputRate` nil asks tvOS for the track's own rate first
+    /// (only when nothing else is playing); during a crossfade the current rate is kept.
+    private func open(_ track: TrackFile, at seconds: Double, outputRate: Double?, fadeIn: Double) -> (Run, Double)? {
+        let file: AVAudioFile
+        do {
+            file = try AVAudioFile(forReading: track.url)
+        } catch {
+            fail(track.entry, "Couldn't open the file: \(error.localizedDescription)")
+            return nil
+        }
+        let format = TrackFormat(file.processingFormat)
+        let rate: Double
+        if let outputRate {
+            rate = outputRate
+        } else {
+            let hardwareRate = AudioSession.prepare(sampleRate: format.sampleRate, channels: format.channels)
+            rate = hardwareRate > 0 ? hardwareRate : format.sampleRate
+        }
+        guard let output = format.playerFormat(at: rate) else {
+            fail(track.entry, "Groove can't play audio with \(format.channels) channels.")
+            return nil
+        }
+        let startFrame = min(AVAudioFramePosition(max(0, seconds) * format.sampleRate), max(0, file.length - 1))
+        file.framePosition = startFrame
+        let run = Run(format: format, output: output, next: .pending)
+        run.fadeInFrames = AVAudioFramePosition(fadeIn * format.sampleRate)
+        let startSeconds = Double(startFrame) / format.sampleRate
+        run.sources.append(Source(track: track, file: file, startSeconds: startSeconds))
         shared.withLock {
-            $0.timeline = []
+            $0.outputRate = rate
+            $0.details = AudioDetails(source: format, sourceFile: file.fileFormat, output: output, converting: run.converter != nil)
+        }
+        log.info("Playing \(track.url.lastPathComponent, privacy: .public): \(format.description, privacy: .public) -> \(output.sampleRate) Hz, converter \(run.converter != nil), fade-in \(fadeIn) s")
+        return (run, startSeconds)
+    }
+
+    /// Stops both decks and forgets their runs; the engine itself keeps running so the output
+    /// (HDMI) stays locked.
+    private func reset() {
+        for deck in decks { clear(deck) }
+        shared.withLock {
+            $0.views = []
             $0.ended = false
         }
     }
 
-    private func connectPlayer(_ format: AVAudioFormat) {
-        guard playerFormat != format else { return }
-        let wasRunning = engine.isRunning
-        if wasRunning { engine.stop() }
-        engine.disconnectNodeOutput(player)
-        // The mixer → output connection is left to the engine, so it follows the hardware.
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        playerFormat = format
-        engine.prepare()
+    private func clear(_ deck: Deck) {
+        deck.generation += 1
+        deck.outstanding = 0
+        deck.run = nil
+        deck.fading = false
+        deck.handedOver = false
+        deck.player.stop()
+        deck.player.volume = 1
     }
 
-    /// Keeps about two seconds scheduled ahead of what is playing.
-    private func fill() {
-        guard let run else { return }
-        let generation = self.generation
-        while outstanding < 4 {
+    /// Connects a deck at `format`. Only a deck change while nothing else plays may restart the
+    /// engine; during a crossfade the incoming deck is connected live.
+    private func connect(_ deck: Deck, _ format: AVAudioFormat, restartingEngine: Bool) {
+        guard deck.format != format else { return }
+        let restart = restartingEngine && engine.isRunning
+        if restart { engine.stop() }
+        engine.disconnectNodeOutput(deck.player)
+        // The mixer → output connection is left to the engine, so it follows the hardware.
+        engine.connect(deck.player, to: engine.mainMixerNode, format: format)
+        deck.format = format
+        if restart { engine.prepare() }
+    }
+
+    /// Keeps about two seconds scheduled ahead of what a deck is playing.
+    private func fill(_ deck: Deck) {
+        guard let run = deck.run else { return }
+        let generation = deck.generation
+        while deck.outstanding < 4 {
             let chunk = run.read(log: log)
             if chunk.switched, let source = run.sources.first {
-                // A run starts at frame 0 of the player's clock, so its frames are the player's.
+                // A run starts at frame 0 of its deck's clock, so its frames are the deck's.
                 let mark = Mark(track: source.track, playerFrame: chunk.switchFrame, trackSeconds: source.startSeconds)
-                shared.withLock {
-                    $0.timeline.append(mark)
-                    if $0.timeline.count > 8 { $0.timeline.removeFirst($0.timeline.count - 8) }
+                let player = deck.player
+                shared.withLock { state in
+                    guard let at = state.views.lastIndex(where: { $0.player === player }) else { return }
+                    state.views[at].timeline.append(mark)
+                    if state.views[at].timeline.count > 8 { state.views[at].timeline.removeFirst() }
                 }
             }
             if let buffer = chunk.buffer, buffer.frameLength > 0 {
-                outstanding += 1
-                player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self] _ in
+                deck.outstanding += 1
+                deck.player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self] _ in
                     self?.queue.async {
-                        guard let self, self.generation == generation else { return }
-                        self.outstanding -= 1
-                        if self.outstanding == 0, self.run?.waiting == true {
-                            self.run?.starved = true
+                        guard let self, deck.generation == generation else { return }
+                        deck.outstanding -= 1
+                        if deck.outstanding == 0, deck.run?.waiting == true {
+                            deck.run?.starved = true
                             self.log.info("Ran dry waiting for the next track")
                         }
-                        self.fill()
+                        self.fill(deck)
                     }
                 }
+            }
+            if let frame = run.fadeStartOutputFrame, !deck.handedOver, case .crossfade(let next, let seconds) = run.next {
+                deck.handedOver = true
+                startCrossfade(from: deck, at: frame, into: next, seconds: seconds)
             }
             if chunk.failed {
                 if let source = run.sources.first { fail(source.track.entry, "The file couldn't be read.") }
@@ -245,25 +307,57 @@ final class AudioEngine: @unchecked Sendable {
             }
             if run.waiting { return }
             if run.finished {
-                scheduleEnd(of: run)
+                scheduleEnd(of: deck)
                 return
             }
             if (chunk.buffer?.frameLength ?? 0) == 0 { return }  // nothing came; wait for the next callback
         }
     }
 
-    /// After the last scheduled sound has been heard: the queue ends, or a track with another
-    /// format starts a new run.
-    private func scheduleEnd(of run: Run) {
-        guard !run.finishing else { return }
+    /// Starts `next` on the other deck so its first frame plays together with frame `frame` of
+    /// `outgoing`, where that deck's fade-out begins.
+    private func startCrossfade(from outgoing: Deck, at frame: AVAudioFramePosition, into next: TrackFile, seconds: Double) {
+        let incoming = decks[decks[0] === outgoing ? 1 : 0]
+        clear(incoming)
+        let rate = shared.withLock { $0.outputRate }
+        guard let (run, startSeconds) = open(next, at: 0, outputRate: rate, fadeIn: seconds) else { return }
+        connect(incoming, run.output, restartingEngine: false)
+        incoming.run = run
+        outgoing.fading = true
+        active = decks[0] === incoming ? 0 : 1
+        shared.withLock {
+            $0.views.removeAll { $0.player === incoming.player }
+            $0.views.append(DeckView(player: incoming.player, timeline: [Mark(track: next, playerFrame: 0, trackSeconds: startSeconds)]))
+            if $0.views.count > 2 { $0.views.removeFirst($0.views.count - 2) }
+        }
+        fill(incoming)
+        guard !paused else { return }
+        if let nodeTime = outgoing.player.lastRenderTime,
+           let startTime = outgoing.player.nodeTime(forPlayerTime: AVAudioTime(sampleTime: frame, atRate: rate)),
+           startTime.sampleTime > nodeTime.sampleTime {
+            incoming.player.play(at: AVAudioTime(sampleTime: startTime.sampleTime, atRate: startTime.sampleRate))
+        } else {
+            incoming.player.play()
+        }
+        log.info("Crossfade into \(next.url.lastPathComponent, privacy: .public) over \(seconds) s at frame \(frame)")
+    }
+
+    /// After a deck's last scheduled sound has been heard: the queue ends, a track with another
+    /// format starts a new run, or a faded-out deck just goes quiet.
+    private func scheduleEnd(of deck: Deck) {
+        guard let run = deck.run, !run.finishing else { return }
         run.finishing = true
-        let generation = self.generation
+        let generation = deck.generation
         let marker = AVAudioPCMBuffer(pcmFormat: run.output, frameCapacity: 1)!
         marker.frameLength = 1
-        player.scheduleBuffer(marker, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+        deck.player.scheduleBuffer(marker, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             self?.queue.async {
-                guard let self, self.generation == generation else { return }
-                if case .ready(let next) = run.next, run.nextIncompatible {
+                guard let self, deck.generation == generation else { return }
+                if deck.fading {
+                    let player = deck.player
+                    self.clear(deck)
+                    self.shared.withLock { $0.views.removeAll { $0.player === player } }
+                } else if case .ready(let next) = run.next, run.nextIncompatible {
                     self.begin(next, at: 0, next: .pending, play: !self.paused)
                 } else {
                     self.finish()
@@ -287,11 +381,11 @@ final class AudioEngine: @unchecked Sendable {
     /// The hardware changed (another receiver, sample rate, channel count): the engine stopped
     /// itself. Start again from where the listener was.
     private func recoverFromConfigurationChange() {
-        guard let run, let source = run.sources.first else { return }
+        guard let run = deck.run, let source = run.sources.first else { return }
         let position = shared.withLock { $0.lastPosition }
         let resumeAt = position?.entry == source.track.entry ? position?.seconds ?? 0 : source.startSeconds
         log.info("Audio configuration changed; restarting at \(resumeAt) s")
-        playerFormat = nil
+        for deck in decks { deck.format = nil }
         begin(source.track, at: resumeAt, next: run.next, play: !paused)
     }
 }
@@ -432,6 +526,23 @@ final class Run: @unchecked Sendable {
     var nextIncompatible = false
     /// Everything scheduled has played while waiting for the next track's file.
     var starved = false
+    /// Input frames read so far in this run (equal to output frames when not converting).
+    private var inputRead: AVAudioFramePosition = 0
+    /// Fade-in over the first frames of the run's first track, in file frames.
+    var fadeInFrames: AVAudioFramePosition = 0
+    /// Fade-out over the end of the current track: where it starts and how long, in file frames.
+    private var fadeOutStart: AVAudioFramePosition?
+    private var fadeOutFrames: AVAudioFramePosition = 0
+    /// The output frame (on this run's clock) where the fade-out begins, once read that far.
+    private(set) var fadeStartOutputFrame: AVAudioFramePosition?
+
+    /// Fades the current track out over its last `seconds` (or what is left of it).
+    func armFadeOut(seconds: Double) {
+        guard let source = sources.first, fadeOutStart == nil else { return }
+        let frames = AVAudioFramePosition(seconds * format.sampleRate)
+        fadeOutStart = max(source.file.framePosition, source.file.length - frames)
+        fadeOutFrames = max(1, source.file.length - fadeOutStart!)
+    }
     /// Input frames handed to the converter, and where the newest track began among them.
     private var inputFed: AVAudioFramePosition = 0
 
@@ -517,6 +628,7 @@ final class Run: @unchecked Sendable {
                     failed = true
                     return nil
                 }
+                let first = source.file.framePosition
                 do {
                     try source.file.read(into: raw, frameCount: min(frames, left))
                 } catch {
@@ -524,6 +636,8 @@ final class Run: @unchecked Sendable {
                     failed = true
                     return nil
                 }
+                applyFades(raw, from: first)
+                inputRead += AVAudioFramePosition(raw.frameLength)
                 return relabel(raw)
             }
             // This track is done: carry straight on into the next one if it matches.
@@ -533,6 +647,10 @@ final class Run: @unchecked Sendable {
                 return nil
             case .pending:
                 waiting = true
+                return nil
+            case .crossfade:
+                // The next track plays on the other deck; this one just ends (it has faded out).
+                finished = true
                 return nil
             case .ready(let track):
                 guard let file = try? AVAudioFile(forReading: track.url) else {
@@ -553,6 +671,37 @@ final class Run: @unchecked Sendable {
         }
         finished = true
         return nil
+    }
+
+    /// Equal-power fades, applied to the decoded samples so they land on exact frames:
+    /// sine up over the first `fadeInFrames` of the run, cosine down from `fadeOutStart`.
+    private func applyFades(_ buffer: AVAudioPCMBuffer, from first: AVAudioFramePosition) {
+        let count = Int(buffer.frameLength)
+        guard count > 0, let channels = buffer.floatChannelData else { return }
+        let fadeIn = inputRead < fadeInFrames
+        var fadeOut = false
+        if let start = fadeOutStart, first + AVAudioFramePosition(count) > start {
+            fadeOut = true
+            if fadeStartOutputFrame == nil {
+                let inputAtStart = inputRead + max(0, start - first)
+                fadeStartOutputFrame = AVAudioFramePosition((Double(inputAtStart) * output.sampleRate / format.sampleRate).rounded())
+            }
+        }
+        guard fadeIn || fadeOut else { return }
+        for i in 0..<count {
+            var gain: Float = 1
+            let runFrame = inputRead + AVAudioFramePosition(i)
+            if runFrame < fadeInFrames {
+                gain *= Float(sin(Double.pi / 2 * Double(runFrame) / Double(fadeInFrames)))
+            }
+            if let start = fadeOutStart {
+                let into = first + AVAudioFramePosition(i) - start
+                if into >= 0 { gain *= Float(cos(Double.pi / 2 * min(1, Double(into) / Double(fadeOutFrames)))) }
+            }
+            if gain != 1 {
+                for c in 0..<Int(buffer.format.channelCount) { channels[c][i] *= gain }
+            }
+        }
     }
 
     /// The same samples, labeled with the layout the player plays (no copy).

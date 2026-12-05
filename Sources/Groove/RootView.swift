@@ -49,11 +49,18 @@ struct RootView: View {
 
 struct SettingsView: View {
     @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
 
     var body: some View {
         VStack(spacing: 24) {
             Text(account.serverAddress).font(.headline)
             Text("Signed in as \(account.username)\(account.isOcto ? " · Octo server" : "")").foregroundStyle(.secondary)
+            Picker("Between albums", selection: Binding(get: { playback.crossfadeSeconds }, set: { playback.crossfadeSeconds = $0 })) {
+                Text("Gapless").tag(0)
+                ForEach([3, 6, 9, 12], id: \.self) { Text("Crossfade \($0) s").tag($0) }
+            }
+            .frame(width: 900)
+            Text("Songs from the same album always play gaplessly.").font(.caption).foregroundStyle(.secondary)
             Button("Sign Out", role: .destructive) { account.signOut() }
         }
     }

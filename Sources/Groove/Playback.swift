@@ -37,6 +37,15 @@ final class Playback {
     var currentEntry: QueueEntry? { queue.indices.contains(index) ? queue[index] : nil }
     var upNext: [QueueEntry] { queue.indices.contains(index) ? Array(queue[(index + 1)...]) : [] }
     var durationMs: Int { (current?.duration ?? 0) * 1000 }
+
+    /// Seconds to blend one album's song into another's; 0 joins every song gaplessly. Songs of
+    /// the same album always join gaplessly, the way the album was made.
+    var crossfadeSeconds: Int = UserDefaults.standard.integer(forKey: "crossfade.seconds") {
+        didSet {
+            UserDefaults.standard.set(crossfadeSeconds, forKey: "crossfade.seconds")
+            sendNext()
+        }
+    }
     var elapsed: Double { Double(positionMs) / 1000 }
     var duration: Double { Double(durationMs) / 1000 }
 
@@ -224,14 +233,30 @@ final class Playback {
             }
             #endif
             if let url = await TrackLoader.shared.cached(following.song) {
-                engine.setNext(.ready(TrackFile(entry: following.id, url: url)), after: entry.id)
+                engine.setNext(join(into: following, url: url), after: entry.id)
                 return
             }
             engine.setNext(.pending, after: entry.id)
             guard let url = try? await TrackLoader.shared.file(for: following.song, client: client, keep: keep),
                   currentEntry == entry, queue[safe: index + 1] == following else { return }
-            engine.setNext(.ready(TrackFile(entry: following.id, url: url)), after: entry.id)
+            engine.setNext(join(into: following, url: url), after: entry.id)
         }
+    }
+
+    /// How the song playing hands over to `following`: a crossfade between different albums when
+    /// it is on, otherwise a gapless join.
+    private func join(into following: QueueEntry, url: URL) -> NextTrack {
+        let track = TrackFile(entry: following.id, url: url)
+        var seconds = Double(crossfadeSeconds)
+        var sameAlbum = following.song.albumId != nil && following.song.albumId == current?.albumId
+        #if DEBUG
+        // GROOVE_TEST_CROSSFADE=<seconds> blends every join, albums included, to try crossfades.
+        if let forced = Double(ProcessInfo.processInfo.environment["GROOVE_TEST_CROSSFADE"] ?? "") {
+            seconds = forced
+            sameAlbum = false
+        }
+        #endif
+        return seconds > 0 && !sameAlbum ? .crossfade(track, seconds: seconds) : .ready(track)
     }
 
     /// The songs eviction must not delete: the one playing and the next.
