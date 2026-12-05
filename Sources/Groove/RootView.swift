@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// The top tab bar. Listen Now, Browse and Radio join in later milestones.
+/// The top tab bar. Browse and Radio join in later milestones.
 struct RootView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
-    @State private var tab = TabChoice.library
+    @State private var tab = TabChoice.listenNow
 
-    enum TabChoice: Hashable { case nowPlaying, library, search, settings }
+    enum TabChoice: Hashable { case nowPlaying, listenNow, library, search, settings }
 
     var body: some View {
         @Bindable var actions = actions
@@ -15,6 +15,7 @@ struct RootView: View {
             if playback.current != nil {
                 Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) { NowPlayingView() }
             }
+            Tab("Listen Now", systemImage: "play.square.stack", value: TabChoice.listenNow) { browsing { ListenNowView() } }
             Tab("Library", systemImage: "music.note.house", value: TabChoice.library) { browsing { LibraryView() } }
             Tab(value: TabChoice.search, role: .search) { browsing { SearchView() } }
             Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }

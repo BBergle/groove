@@ -268,6 +268,10 @@ final class Playback {
 
     private func scrobble(_ song: Song, submission: Bool) {
         guard let client else { return }
+        #if DEBUG
+        // Scripted simulator runs (GROOVE_TEST_*) must not add plays to the listener's history.
+        if ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("GROOVE_TEST_") }) { return }
+        #endif
         Task { try? await client.scrobble(song.id, submission: submission, at: Date()) }
     }
 
