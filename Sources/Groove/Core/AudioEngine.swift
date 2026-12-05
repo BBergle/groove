@@ -90,6 +90,12 @@ final class AudioEngine: @unchecked Sendable {
     func setNext(_ next: NextTrack, after entry: UUID) {
         queue.async {
             guard let run = self.run, !run.finishing, run.sources.first?.track.entry == entry else { return }
+            if run.starved, case .ready(let track) = next {
+                // The sound ran dry waiting for this file, and the player's clock ran on through the
+                // silence: start the track afresh so positions stay true.
+                self.begin(track, at: 0, next: .pending, play: !self.paused)
+                return
+            }
             run.next = next
             if run.waiting { self.fill() }
         }
@@ -225,6 +231,10 @@ final class AudioEngine: @unchecked Sendable {
                     self?.queue.async {
                         guard let self, self.generation == generation else { return }
                         self.outstanding -= 1
+                        if self.outstanding == 0, self.run?.waiting == true {
+                            self.run?.starved = true
+                            self.log.info("Ran dry waiting for the next track")
+                        }
                         self.fill()
                     }
                 }
@@ -420,6 +430,8 @@ final class Run: @unchecked Sendable {
     var finished = false
     var finishing = false
     var nextIncompatible = false
+    /// Everything scheduled has played while waiting for the next track's file.
+    var starved = false
     /// Input frames handed to the converter, and where the newest track began among them.
     private var inputFed: AVAudioFramePosition = 0
 

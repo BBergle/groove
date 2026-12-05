@@ -194,6 +194,13 @@ final class Playback {
         }
         let keep = keepIds
         Task {
+            #if DEBUG
+            // GROOVE_TEST_SLOW_NEXT holds the next track back, to try running dry between tracks.
+            if let delay = Double(ProcessInfo.processInfo.environment["GROOVE_TEST_SLOW_NEXT"] ?? "") {
+                engine.setNext(.pending, after: entry.id)
+                try? await Task.sleep(for: .seconds(delay))
+            }
+            #endif
             if let url = await TrackLoader.shared.cached(following.song) {
                 engine.setNext(.ready(TrackFile(entry: following.id, url: url)), after: entry.id)
                 return
