@@ -1,0 +1,32 @@
+import XCTest
+@testable import Groove
+
+final class CoreTests: XCTestCase {
+    /// The Subsonic API docs' own example: password "sesame", salt "c19b2d".
+    func testTokenMatchesSubsonicExample() {
+        XCTAssertEqual(subsonicToken(password: "sesame", salt: "c19b2d"), "26719a1196d2a940705a59634eb18eab")
+    }
+
+    func testLRCReadsStampsOffsetAndRepeats() throws {
+        let lyrics = try XCTUnwrap(parseLRC("""
+            [ar:Someone]
+            [offset:+500]
+            [00:01.00]First
+            [00:03.50][00:10.25]Chorus
+            [01:00.123]Last
+            """))
+        XCTAssertTrue(lyrics.synced)
+        XCTAssertEqual(lyrics.lines.map(\.text), ["First", "Chorus", "Chorus", "Last"])
+        XCTAssertEqual(lyrics.lines.map(\.startMs), [500, 3000, 9750, 59623])
+        XCTAssertEqual(lyrics.lineIndex(at: 0), nil)
+        XCTAssertEqual(lyrics.lineIndex(at: 3000), 1)
+        XCTAssertEqual(lyrics.lineIndex(at: 9800), 2)
+    }
+
+    func testLRCWithoutStampsIsPlain() throws {
+        let lyrics = try XCTUnwrap(parseLRC("Line one\nLine two"))
+        XCTAssertFalse(lyrics.synced)
+        XCTAssertEqual(lyrics.lines.map(\.text), ["Line one", "Line two"])
+        XCTAssertNil(parseLRC("  \n "))
+    }
+}

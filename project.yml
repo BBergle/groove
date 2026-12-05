@@ -1,0 +1,50 @@
+# Groove for Apple TV. Generate the Xcode project with scripts/tv.sh gen (XcodeGen).
+name: Groove
+options:
+  bundleIdPrefix: com.bbergle
+  deploymentTarget:
+    tvOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Groove:
+    type: application
+    platform: tvOS
+    sources: [Sources/Groove]
+    info:
+      path: Sources/Groove/Info.plist
+      properties:
+        CFBundleDisplayName: Groove
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        # Navidrome on the LAN speaks plain http.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove
+        TARGETED_DEVICE_FAMILY: "3"
+  GrooveTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources: [Tests/GrooveTests]
+    dependencies:
+      - target: Groove
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Groove:
+    build:
+      targets:
+        Groove: all
+        GrooveTests: [test]
+    test:
+      targets: [GrooveTests]

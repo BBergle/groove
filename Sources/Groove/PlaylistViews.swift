@@ -1,0 +1,162 @@
+import SwiftUI
+
+/// Your playlists as tiles, with a tile that makes a new one. Long-press a tile to delete it.
+struct PlaylistsGrid: View {
+    @Environment(Account.self) private var account
+    @Environment(LibraryActions.self) private var actions
+    @State private var playlists: [Playlist] = []
+    @State private var naming = false
+    @State private var newName = ""
+    @State private var deleting: Playlist?
+    @State private var error: String?
+
+    var body: some View {
+        LazyVGrid(columns: gridColumns, spacing: 60) {
+            Button { naming = true } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(.quaternary)
+                    Image(systemName: "plus").font(.system(size: 80)).foregroundStyle(.secondary)
+                }
+                .frame(width: 300, height: 300)
+            }
+            .buttonStyle(.borderless)
+            .overlayCaption("New Playlist", nil, width: 300)
+            ForEach(playlists) { playlist in
+                NavigationLink(value: Route.playlist(playlist.id)) {
+                    CoverImage(coverId: playlist.coverArt, size: 300)
+                }
+                .buttonStyle(.borderless)
+                .contextMenu {
+                    if !playlist.readonly {
+                        Button("Delete Playlist", systemImage: "trash", role: .destructive) { deleting = playlist }
+                    }
+                }
+                .overlayCaption(playlist.name, "\(playlist.songCount) songs", width: 300)
+            }
+        }
+        .task(id: actions.playlistsChanged) { await load() }
+        if let error { Text(error).foregroundStyle(.secondary) }
+        EmptyView()
+            .alert("New Playlist", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Create") { Task { await run { try await actions.createPlaylist(newName) }; newName = "" } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    if let playlist = deleting { Task { await run { try await actions.delete(playlist) } } }
+                }
+            }
+    }
+
+    private func load() async {
+        guard let client = account.client else { return }
+        do { playlists = try await client.playlists() } catch { self.error = error.localizedDescription }
+    }
+
+    private func run(_ change: () async throws -> Void) async {
+        do { try await change() } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// A playlist's page: cover, name and Play / Shuffle on the left, its songs on the right.
+struct PlaylistView: View {
+    @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
+    @Environment(LibraryActions.self) private var actions
+    let playlistId: String
+    @State private var playlist: Playlist?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let playlist {
+                HStack(alignment: .top, spacing: 80) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        CoverImage(coverId: playlist.coverArt, size: 500)
+                        Text(playlist.name).font(.title2.bold()).lineLimit(2)
+                        Text("\(playlist.songCount) songs · \(clock(playlist.duration))").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 24) {
+                            Button { playback.setQueue(playlist.entry) } label: { Label("Play", systemImage: "play.fill") }
+                            Button { playback.setQueue(playlist.entry.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                        }
+                        .disabled(playlist.entry.isEmpty)
+                        if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                    }
+                    .frame(width: 500)
+                    ScrollView {
+                        TrackList(songs: playlist.entry) { index, _ in
+                            if !playlist.readonly {
+                                Button("Remove from Playlist", systemImage: "minus.circle", role: .destructive) {
+                                    Task { await remove(index) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 80)
+            } else if let error {
+                Text(error).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: actions.playlistsChanged) {
+            guard let client = account.client else { return }
+            do { playlist = try await client.playlist(playlistId) } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func remove(_ index: Int) async {
+        do { try await actions.remove(index: index, from: playlistId) } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Everything you have hearted: songs, then albums and artists.
+struct FavoritesView: View {
+    @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
+    @State private var starred: SearchResult?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) {
+            if let starred {
+                if starred.song.isEmpty && starred.album.isEmpty && starred.artist.isEmpty {
+                    Text("Nothing hearted yet. Long-press a song or album and choose Favorite.").foregroundStyle(.secondary)
+                }
+                if !starred.song.isEmpty {
+                    HStack {
+                        Text("Songs").font(.title3.bold())
+                        Spacer()
+                        Button { playback.setQueue(starred.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                    }
+                    TrackList(songs: starred.song)
+                }
+                row("Albums", starred.album) { AlbumCard(album: $0, size: 240) }
+                row("Artists", starred.artist) { ArtistCard(artist: $0, size: 240) }
+            } else if let error {
+                Text(error).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .padding(.horizontal, 80)
+        .task {
+            guard let client = account.client else { return }
+            do { starred = try await client.starred() } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    @ViewBuilder
+    private func row<Item: Identifiable, Card: View>(_ title: String, _ items: [Item],
+                                                      @ViewBuilder card: @escaping (Item) -> Card) -> some View {
+        if !items.isEmpty {
+            Text(title).font(.title3.bold())
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 40) { ForEach(items) { card($0) } }.padding(.vertical, 30)
+            }
+        }
+    }
+}

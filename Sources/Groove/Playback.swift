@@ -1,0 +1,352 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import UIKit
+
+/// One place in the play queue. The same song can be queued twice; each place has its own id.
+struct QueueEntry: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let song: Song
+
+    init(_ song: Song) {
+        id = UUID()
+        self.song = song
+    }
+}
+
+/// The queue and everything around Groove's audio engine: downloading the track playing and the
+/// one after it, following the engine across track joins, scrobbling, the Siri Remote and
+/// Control Center, and calls or other apps taking the sound.
+@MainActor @Observable
+final class Playback {
+    var client: SubsonicClient? {
+        didSet { if client?.baseURL != oldValue?.baseURL || client?.username != oldValue?.username { stop() } }
+    }
+
+    private(set) var queue: [QueueEntry] = []
+    private(set) var index = 0
+    private(set) var isPlaying = false
+    /// The track playing is still downloading.
+    private(set) var isLoading = false
+    private(set) var positionMs = 0
+    private(set) var error: String?
+    /// The sound path as the engine set it up for the track playing.
+    private(set) var audio = AudioDetails()
+
+    var current: Song? { queue.indices.contains(index) ? queue[index].song : nil }
+    var currentEntry: QueueEntry? { queue.indices.contains(index) ? queue[index] : nil }
+    var upNext: [QueueEntry] { queue.indices.contains(index) ? Array(queue[(index + 1)...]) : [] }
+    var durationMs: Int { (current?.duration ?? 0) * 1000 }
+    var elapsed: Double { Double(positionMs) / 1000 }
+    var duration: Double { Double(durationMs) / 1000 }
+
+    @ObservationIgnored private let engine = AudioEngine()
+    @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Whether the listener wants sound (play pressed), whatever the engine is doing right now.
+    @ObservationIgnored private var wantsPlay = false
+    @ObservationIgnored private var loadToken = UUID()
+    @ObservationIgnored private var scrobbled: UUID?
+    @ObservationIgnored private var nowPlayingSent: UUID?
+    @ObservationIgnored private var artwork: (id: String, art: MPMediaItemArtwork)?
+    @ObservationIgnored private var ticks = 0
+
+    init() {
+        AudioSession.configure()
+        engine.onEnded = { [weak self] in self?.ended() }
+        engine.onFailure = { [weak self] entry, message in self?.failed(entry, message) }
+        wireRemote(MPRemoteCommandCenter.shared())
+        watchSession()
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    // MARK: Transport
+
+    func setQueue(_ songs: [Song], startIndex: Int = 0) {
+        guard songs.indices.contains(startIndex) else { return }
+        queue = songs.map(QueueEntry.init)
+        wantsPlay = true
+        start(at: startIndex)
+    }
+
+    func play() {
+        guard current != nil else { return }
+        wantsPlay = true
+        if engine.hasEnded || !engine.hasTrack {
+            start(at: index, seconds: engine.hasEnded ? 0 : elapsed)
+        } else {
+            engine.resume()
+        }
+        publish()
+    }
+
+    func pause() {
+        wantsPlay = false
+        engine.pause()
+        isPlaying = false
+        publish()
+    }
+
+    func toggle() { wantsPlay ? pause() : play() }
+
+    func next() {
+        guard index + 1 < queue.count else { return }
+        start(at: index + 1)
+    }
+
+    /// Back to the start of the song, or to the one before when near its start.
+    func previous() {
+        if elapsed > 3 || index == 0 { seek(to: 0) } else { start(at: index - 1) }
+    }
+
+    func seek(to seconds: Double) {
+        guard current != nil else { return }
+        start(at: index, seconds: min(max(0, seconds), max(duration - 1, 0)))
+    }
+
+    func skip(by seconds: Double) { seek(to: elapsed + seconds) }
+
+    func jump(to entry: QueueEntry) {
+        guard let at = queue.firstIndex(of: entry) else { return }
+        wantsPlay = true
+        start(at: at)
+    }
+
+    func stop() {
+        loadToken = UUID()
+        engine.stop()
+        queue = []
+        index = 0
+        positionMs = 0
+        wantsPlay = false
+        isPlaying = false
+        isLoading = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    // MARK: Up Next
+
+    func playNext(_ songs: [Song]) { insert(songs, at: index + 1) }
+    func playLater(_ songs: [Song]) { insert(songs, at: queue.count) }
+
+    func remove(_ entry: QueueEntry) {
+        guard let at = queue.firstIndex(of: entry), at != index else { return }
+        queue.remove(at: at)
+        if at < index { index -= 1 }
+        sendNext()
+    }
+
+    /// Moves an upcoming entry one place earlier (-1) or later (+1), staying after the song playing.
+    func move(_ entry: QueueEntry, by step: Int) {
+        guard let at = queue.firstIndex(of: entry), at > index else { return }
+        let to = at + step
+        guard to > index, to < queue.count else { return }
+        queue.swapAt(at, to)
+        sendNext()
+    }
+
+    private func insert(_ songs: [Song], at position: Int) {
+        guard !songs.isEmpty else { return }
+        if queue.isEmpty {
+            setQueue(songs)
+            return
+        }
+        queue.insert(contentsOf: songs.map(QueueEntry.init), at: min(position, queue.count))
+        sendNext()
+    }
+
+    // MARK: Engine
+
+    /// Downloads the entry at `position` (if needed) and plays it from `seconds`.
+    private func start(at position: Int, seconds: Double = 0) {
+        guard let client, queue.indices.contains(position) else { return }
+        let entry = queue[position]
+        index = position
+        positionMs = Int(seconds * 1000)
+        error = nil
+        isLoading = true
+        let token = UUID()
+        loadToken = token
+        publish()
+        Task {
+            do {
+                let url = try await TrackLoader.shared.file(for: entry.song, client: client, keep: keepIds)
+                guard loadToken == token else { return }
+                isLoading = false
+                engine.start(TrackFile(entry: entry.id, url: url), at: seconds, next: .pending, play: wantsPlay)
+                announce(entry)
+                sendNext()
+            } catch {
+                guard loadToken == token else { return }
+                failed(entry.id, error.localizedDescription)
+            }
+        }
+    }
+
+    /// Tells the engine what follows the song playing, downloading it first if needed.
+    private func sendNext() {
+        guard let client, let entry = currentEntry, !isLoading else { return }
+        guard let following = queue[safe: index + 1] else {
+            engine.setNext(.none, after: entry.id)
+            return
+        }
+        let keep = keepIds
+        Task {
+            if let url = await TrackLoader.shared.cached(following.song) {
+                engine.setNext(.ready(TrackFile(entry: following.id, url: url)), after: entry.id)
+                return
+            }
+            engine.setNext(.pending, after: entry.id)
+            guard let url = try? await TrackLoader.shared.file(for: following.song, client: client, keep: keep),
+                  currentEntry == entry, queue[safe: index + 1] == following else { return }
+            engine.setNext(.ready(TrackFile(entry: following.id, url: url)), after: entry.id)
+        }
+    }
+
+    /// The songs eviction must not delete: the one playing and the next.
+    private var keepIds: Set<String> {
+        Set([queue[safe: index], queue[safe: index + 1]].compactMap { $0?.song.id })
+    }
+
+    /// Follows the engine: position, play state, and the join into the next track.
+    private func tick() {
+        isPlaying = engine.isPlaying && wantsPlay
+        guard !isLoading, let position = engine.position() else { return }
+        if position.entry != currentEntry?.id, let at = queue.firstIndex(where: { $0.id == position.entry }) {
+            // The engine has carried on into the next track.
+            index = at
+            announce(queue[at])
+            sendNext()
+        }
+        positionMs = Int(position.seconds * 1000)
+        // A play counts once half the song, or four minutes, has been heard (Last.fm's rule).
+        if let entry = currentEntry, scrobbled != entry.id, durationMs > 30_000,
+           positionMs >= min(durationMs / 2, 240_000) {
+            scrobbled = entry.id
+            scrobble(entry.song, submission: true)
+        }
+        ticks += 1
+        if ticks % 10 == 0 { publish() }
+    }
+
+    /// A new track is playing: tell the server and Control Center, and show its sound path.
+    private func announce(_ entry: QueueEntry) {
+        audio = engine.details
+        if nowPlayingSent != entry.id {
+            nowPlayingSent = entry.id
+            scrobble(entry.song, submission: false)
+        }
+        publish()
+    }
+
+    private func ended() {
+        wantsPlay = false
+        isPlaying = false
+        positionMs = durationMs
+        publish()
+    }
+
+    private func failed(_ entry: UUID, _ message: String) {
+        error = message
+        isLoading = false
+        // A track that can't be played is skipped; at the end of the queue playback stops.
+        if entry == currentEntry?.id {
+            if index + 1 < queue.count { start(at: index + 1) } else { ended() }
+        }
+    }
+
+    private func scrobble(_ song: Song, submission: Bool) {
+        guard let client else { return }
+        Task { try? await client.scrobble(song.id, submission: submission, at: Date()) }
+    }
+
+    /// Other apps, calls and alerts taking the sound, and the receiver going away.
+    private func watchSession() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch type {
+                case .began: self.engine.pause()
+                case .ended where options?.contains(.shouldResume) == true && self.wantsPlay: self.engine.resume()
+                default: break
+                }
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            MainActor.assumeIsolated {
+                if reason == .oldDeviceUnavailable { self?.pause() }
+            }
+        })
+    }
+
+    // MARK: Now playing and the remote
+
+    private func publish() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard let song = current else { center.nowPlayingInfo = nil; return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.title,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyPlaybackQueueIndex: index,
+            MPNowPlayingInfoPropertyPlaybackQueueCount: queue.count,
+        ]
+        if let artist = song.displayArtist ?? song.artist { info[MPMediaItemPropertyArtist] = artist }
+        if let album = song.album { info[MPMediaItemPropertyAlbumTitle] = album }
+        if let cover = song.coverArt {
+            if artwork?.id == cover { info[MPMediaItemPropertyArtwork] = artwork?.art } else { loadArtwork(cover) }
+        }
+        center.nowPlayingInfo = info
+    }
+
+    private func loadArtwork(_ cover: String) {
+        guard let client else { return }
+        let url = client.coverURL(cover, size: 600)
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return }
+            artwork = (cover, Self.artwork(image))
+            publish()
+        }
+    }
+
+    /// MediaPlayer asks for the picture on its own queue, so the closure must not belong to the
+    /// main actor (its isolation check would stop the app).
+    nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+    }
+
+    /// Siri Remote and Control Center. MediaPlayer may call these off the main thread, so they
+    /// hop to the main actor rather than assume it.
+    private func wireRemote(_ center: MPRemoteCommandCenter) {
+        func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (Playback) -> Void) {
+            command.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in if let self { action(self) } }
+                return .success
+            }
+        }
+        on(center.playCommand) { $0.play() }
+        on(center.pauseCommand) { $0.pause() }
+        on(center.togglePlayPauseCommand) { $0.toggle() }
+        on(center.nextTrackCommand) { $0.next() }
+        on(center.previousTrackCommand) { $0.previous() }
+        center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let seconds = event.positionTime
+            Task { @MainActor in self?.seek(to: seconds) }
+            return .success
+        }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

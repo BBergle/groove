@@ -1,0 +1,6 @@
+.DS_Store
+Groove.xcodeproj/
+build/
+DerivedData/
+*.local
+Sources/Groove/Info.plist
