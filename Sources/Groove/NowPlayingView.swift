@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Apple Music-style player: the cover's colors drift behind; cover and song on the left, synced
-/// lyrics (or Up Next) on the right; progress and buttons along the bottom. Clickpad left/right
-/// skips 10 s.
+/// lyrics (or Up Next) on the right; progress and buttons along the bottom. With the progress bar
+/// focused, clickpad left/right skips 10 s.
 struct NowPlayingView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
@@ -35,13 +35,6 @@ struct NowPlayingView: View {
                 .padding(.horizontal, 80)
                 .padding(.top, 150)  // below the tab bar
                 .padding(.bottom, 60)
-                .onMoveCommand { direction in
-                    switch direction {
-                    case .left: playback.skip(by: -10)
-                    case .right: playback.skip(by: 10)
-                    default: break
-                    }
-                }
             } else {
                 Text("Nothing is playing").foregroundStyle(.secondary)
             }
@@ -96,14 +89,7 @@ struct NowPlayingView: View {
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: min(playback.elapsed, playback.duration), total: max(playback.duration, 1))
-                .tint(.white)
-            HStack {
-                Text(clock(Int(playback.elapsed)))
-                Spacer()
-                Text("-" + clock(max(0, Int(playback.duration - playback.elapsed))))
-            }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Timeline()
             HStack(spacing: 36) {
                 Spacer()
                 Button { favorite(song) } label: { Image(systemName: starred.contains(song.id) ? "heart.fill" : "heart") }
