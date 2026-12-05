@@ -131,6 +131,8 @@ final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    // ponytail: pausing in the second or so before a scheduled crossfade starts and resuming
+    // starts the incoming track at once rather than on its frame; harmless, rare.
     func resume() {
         queue.async {
             guard self.deck.run != nil else { return }

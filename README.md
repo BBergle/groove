@@ -22,7 +22,10 @@ Groove's engine (`Sources/Groove/Core/AudioEngine.swift`) is built on AVAudioEng
   (Settings → Transcodings, e.g. `ffmpeg -i %s -ss %t -map 0:a:0 -v 0 -c:a flac -f flac -`).
 - Tracks are decoded in half-second chunks and scheduled back to back, so tracks of the same
   format join sample-exactly (gapless). A change of sample rate or channel count between tracks
-  restarts the output: a short gap at that join only.
+  restarts the output: a short gap at that join only, unless crossfade is on.
+- Crossfade (Settings: 3/6/9/12 s) blends songs of different albums on a second player, with
+  equal-power fades applied to the samples and the incoming track started on the exact frame.
+  Songs of the same album always join gaplessly.
 - Groove asks tvOS for each track's own sample rate and channel count. When the hardware runs at
   another rate (Apple TV HDMI usually stays at 48 kHz), Groove converts with Apple's mastering-
   quality converter (measured residual about -145 dB) instead of the engine's implicit one.
@@ -52,7 +55,7 @@ Debug builds also read `GROOVE_TEST_*` launch variables for scripted simulator r
 
 ## Roadmap
 
-1. Crossfade (a second player node) and ReplayGain.
-2. Listen Now, Radio and Browse from the Navidrome library.
+1. ReplayGain (optional; off keeps the path bit-for-bit).
+2. Browse and a Radio tab (Listen Now, Start Station and Shuffle Library exist already).
 3. Requests: Lidarr first, later an own small backend container (discovery, request tracking).
 4. Octo server extras (search beyond the library, charts, mixes) as an optional add-on.
