@@ -6,6 +6,8 @@ import os
 ///   GROOVE_TEST_PLAY      random | album:<id> | search:<words>   start playing on launch
 ///   GROOVE_TEST_TRACK     index in the album to start from (default 0)
 ///   GROOVE_TEST_SEEK_END  seconds before the track's end to jump to, to hear the join
+///   GROOVE_TEST_SCRIPT    timed remote presses, e.g. "pause@3;resume@5;seek:60@7;next@9;prev@11"
+///                         (also playnext@t, playlater@t: queue the album's last song; remove@t: drop the next one)
 /// Track changes and positions are logged under subsystem com.bbergle.groove, category test.
 @MainActor
 enum DebugHooks {
@@ -45,10 +47,39 @@ enum DebugHooks {
                 log.info("TEST: seeked to \(playback.duration - seekEnd) of \(playback.duration)")
             }
             watch(playback)
+            if let script = env["GROOVE_TEST_SCRIPT"] { perform(script, playback: playback, album: album) }
             return true
         } catch {
             log.error("TEST: \(error.localizedDescription, privacy: .public)")
             return false
+        }
+    }
+
+    /// Runs "action@seconds" steps, timed from now, logging the state half a second after each.
+    private static func perform(_ script: String, playback: Playback, album: Album) {
+        Task {
+            let begun = Date()
+            for step in script.split(separator: ";") {
+                let parts = step.split(separator: "@")
+                guard parts.count == 2, let at = Double(parts[1]) else { continue }
+                let wait = at - Date().timeIntervalSince(begun)
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                let action = String(parts[0])
+                switch action {
+                case "pause": playback.pause()
+                case "resume": playback.play()
+                case "toggle": playback.toggle()
+                case "next": playback.next()
+                case "prev": playback.previous()
+                case "playnext": if let last = album.song.last { playback.playNext([last]) }
+                case "playlater": if let last = album.song.last { playback.playLater([last]) }
+                case "remove": if let first = playback.upNext.first { playback.remove(first) }
+                case let seek where seek.hasPrefix("seek:"): playback.seek(to: Double(seek.dropFirst(5)) ?? 0)
+                default: log.error("TEST: unknown step \(action, privacy: .public)")
+                }
+                try? await Task.sleep(for: .milliseconds(700))
+                log.info("TEST: after \(action, privacy: .public): \(playback.current?.title ?? "-", privacy: .public) [\(playback.index)] at \(playback.elapsed, format: .fixed(precision: 2)) playing \(playback.isPlaying) loading \(playback.isLoading); next \(playback.upNext.prefix(2).map(\.song.title).joined(separator: ", "), privacy: .public)")
+            }
         }
     }
 

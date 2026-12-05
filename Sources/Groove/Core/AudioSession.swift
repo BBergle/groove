@@ -21,6 +21,11 @@ enum AudioSession {
     /// route (the receiver).
     static func prepare(sampleRate: Double, channels: AVAudioChannelCount) -> Double {
         let session = AVAudioSession.sharedInstance()
+        var sampleRate = sampleRate
+        #if DEBUG
+        // GROOVE_TEST_RATE asks for another hardware rate, to try the conversion path in the simulator.
+        if let forced = Double(ProcessInfo.processInfo.environment["GROOVE_TEST_RATE"] ?? "") { sampleRate = forced }
+        #endif
         try? session.setPreferredSampleRate(sampleRate)
         try? session.setActive(true)
         let wanted = min(Int(channels), max(2, session.maximumOutputNumberOfChannels))
