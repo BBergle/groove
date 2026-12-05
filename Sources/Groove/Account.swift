@@ -9,7 +9,7 @@ final class Account {
     private(set) var restoring = true
 
     var isOcto: Bool { profile?.isOcto ?? false }
-    var serverAddress: String { defaults.string(forKey: Keys.address) ?? "http://192.168.0.103:5274" }
+    var serverAddress: String { defaults.string(forKey: Keys.address) ?? "http://192.168.0.103:4533" }
     var username: String { defaults.string(forKey: Keys.user) ?? "" }
 
     private let defaults = UserDefaults.standard

@@ -4,13 +4,13 @@
 # Terminal: the password comes from a hidden prompt or your clipboard, goes to the app once as a
 # launch variable, and is then kept in the simulator's Keychain. Nothing is written to a file.
 set -eu
-printf "Server [http://192.168.0.103:5274]: "; read -r ADDRESS
+printf "Server [http://192.168.0.103:4533]: "; read -r ADDRESS
 printf "Username: "; read -r USER_NAME
 printf "Password (leave empty to use the clipboard): "; stty -echo; read -r PASSWORD; stty echo; echo
 [ -n "$PASSWORD" ] || PASSWORD=$(pbpaste)
 [ -n "$PASSWORD" ] || { echo "No password given and the clipboard is empty." >&2; exit 1; }
 xcrun simctl terminate booted com.bbergle.groove 2>/dev/null || true
-SIMCTL_CHILD_GROOVE_SIGNIN_ADDRESS="${ADDRESS:-http://192.168.0.103:5274}" \
+SIMCTL_CHILD_GROOVE_SIGNIN_ADDRESS="${ADDRESS:-http://192.168.0.103:4533}" \
 SIMCTL_CHILD_GROOVE_SIGNIN_USER="$USER_NAME" \
 SIMCTL_CHILD_GROOVE_SIGNIN_PASSWORD="$PASSWORD" \
   xcrun simctl launch booted com.bbergle.groove >/dev/null
