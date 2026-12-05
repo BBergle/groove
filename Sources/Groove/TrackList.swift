@@ -12,6 +12,10 @@ struct TrackList<Extra: View>: View {
     var body: some View {
         LazyVStack(spacing: 4) {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                if let disc = discHeading(at: index) {
+                    Text("Disc \(disc)").font(.callout.bold()).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, index == 0 ? 0 : 24)
+                }
                 Button { playback.setQueue(songs, startIndex: index) } label: { row(song) }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -20,6 +24,13 @@ struct TrackList<Extra: View>: View {
                     }
             }
         }
+    }
+
+    /// On an album page with more than one disc, the disc number where a new disc starts.
+    private func discHeading(at index: Int) -> Int? {
+        guard numbered, Set(songs.map { $0.discNumber ?? 1 }).count > 1 else { return nil }
+        let disc = songs[index].discNumber ?? 1
+        return index == 0 || (songs[index - 1].discNumber ?? 1) != disc ? disc : nil
     }
 
     private func row(_ song: Song) -> some View {

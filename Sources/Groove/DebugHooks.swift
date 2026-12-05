@@ -13,6 +13,19 @@ import os
 enum DebugHooks {
     private static let log = Logger(subsystem: "com.bbergle.groove", category: "test")
 
+    /// GROOVE_TEST_OPEN = album:<id> | artist:<id> | playlist:<id>: a page to open on launch.
+    static var openRoute: Route? {
+        guard let value = ProcessInfo.processInfo.environment["GROOVE_TEST_OPEN"] else { return nil }
+        let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        switch parts[0] {
+        case "album": return .album(parts[1])
+        case "artist": return .artist(parts[1])
+        case "playlist": return .playlist(parts[1])
+        default: return nil
+        }
+    }
+
     /// True when it started playback (the caller then shows Now Playing).
     static func run(account: Account, playback: Playback) async -> Bool {
         let env = ProcessInfo.processInfo.environment

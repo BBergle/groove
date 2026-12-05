@@ -28,6 +28,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lyrics.trimmingShortPauses().lines.map(\.text), ["One", "Two", "", "Three"])
     }
 
+    func testQualityBadges() throws {
+        func song(_ json: String) throws -> Song { try JSONDecoder().decode(Song.self, from: Data(json.utf8)) }
+        let hires = try song(#"{"id":"1","suffix":"flac","samplingRate":96000,"bitDepth":24,"channelCount":6}"#)
+        let cd = try song(#"{"id":"2","suffix":"flac","samplingRate":44100,"bitDepth":16,"channelCount":2}"#)
+        let mp3 = try song(#"{"id":"3","suffix":"mp3","samplingRate":44100}"#)
+        XCTAssertEqual(qualityBadges([hires]), ["Hi-Res Lossless", "5.1 Surround"])
+        XCTAssertEqual(qualityBadges([cd]), ["Lossless"])
+        XCTAssertEqual(qualityBadges([cd, mp3]), [])
+    }
+
     func testLRCWithoutStampsIsPlain() throws {
         let lyrics = try XCTUnwrap(parseLRC("Line one\nLine two"))
         XCTAssertFalse(lyrics.synced)

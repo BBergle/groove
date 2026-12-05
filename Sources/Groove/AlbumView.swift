@@ -38,6 +38,13 @@ struct AlbumView: View {
             .buttonStyle(.plain)
             .disabled(album.artistId == nil)
             Text(details(album)).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                ForEach(qualityBadges(album.song), id: \.self) { badge in
+                    Text(badge).font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 4)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary))
+                        .foregroundStyle(.secondary)
+                }
+            }
             HStack(spacing: 24) {
                 Button { playback.setQueue(album.song) } label: { Label("Play", systemImage: "play.fill") }
                 Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
@@ -61,4 +68,22 @@ struct AlbumView: View {
 func clock(_ seconds: Int) -> String {
     let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+}
+
+/// Apple Music-style badges for what the files are: Hi-Res Lossless (above 48 kHz or 16-bit),
+/// Lossless (FLAC, ALAC, WAV, AIFF), and the channel layout when it is more than stereo.
+func qualityBadges(_ songs: [Song]) -> [String] {
+    guard !songs.isEmpty else { return [] }
+    var badges: [String] = []
+    let lossless = songs.allSatisfy { ["flac", "alac", "wav", "aif", "aiff"].contains($0.suffix?.lowercased() ?? "")
+        || ($0.suffix?.lowercased() == "m4a" && ($0.bitDepth ?? 0) > 0) }
+    let hiRes = songs.contains { ($0.samplingRate ?? 0) > 48_000 || ($0.bitDepth ?? 0) > 16 }
+    if lossless { badges.append(hiRes ? "Hi-Res Lossless" : "Lossless") }
+    switch songs.compactMap(\.channelCount).max() ?? 2 {
+    case 6: badges.append("5.1 Surround")
+    case 8: badges.append("7.1 Surround")
+    case let n where n > 2: badges.append("\(n)-Channel")
+    default: break
+    }
+    return badges
 }
