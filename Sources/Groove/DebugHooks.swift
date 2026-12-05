@@ -16,6 +16,7 @@ enum DebugHooks {
     /// True when it started playback (the caller then shows Now Playing).
     static func run(account: Account, playback: Playback) async -> Bool {
         let env = ProcessInfo.processInfo.environment
+        if env["GROOVE_TEST_API"] != nil { await smokeTest(account) }
         guard let what = env["GROOVE_TEST_PLAY"] else { return false }
         for _ in 0..<50 where account.client == nil { try? await Task.sleep(for: .milliseconds(200)) }
         guard let client = account.client else {
@@ -52,6 +53,57 @@ enum DebugHooks {
         } catch {
             log.error("TEST: \(error.localizedDescription, privacy: .public)")
             return false
+        }
+    }
+
+    /// Calls every read-only endpoint the screens use and logs what came back.
+    private static func smokeTest(_ account: Account) async {
+        for _ in 0..<50 where account.client == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        guard let client = account.client else { return log.error("API: not signed in") }
+        func check(_ name: String, _ body: () async throws -> String) async {
+            do {
+                let result = try await body()
+                log.info("API ok \(name, privacy: .public): \(result, privacy: .public)")
+            }
+            catch { log.error("API FAIL \(name, privacy: .public): \(error.localizedDescription, privacy: .public)") }
+        }
+        log.info("API profile: \(account.profile?.serverVersion ?? "?", privacy: .public) octo \(account.isOcto) ext \(account.profile?.extensions.count ?? 0)")
+        var albumId = "", artistId = "", songForLyrics: Song?
+        await check("albumList") {
+            let list = try await client.albumList(.alphabetical, size: 60, offset: 60)
+            albumId = list.first?.id ?? ""
+            return "\(list.count) albums, first \(list.first?.name ?? "-")"
+        }
+        for type in [AlbumListType.newest, .recent, .frequent, .random, .starred] {
+            await check("albumList \(type.rawValue)") { "\(try await client.albumList(type, size: 10).count) albums" }
+        }
+        await check("artists") {
+            let artists = try await client.artists()
+            artistId = artists.first { $0.albumCount > 1 }?.id ?? artists.first?.id ?? ""
+            return "\(artists.count) artists"
+        }
+        await check("artist") { let a = try await client.artist(artistId); return "\(a.name): \(a.album.count) albums" }
+        await check("album") {
+            let a = try await client.album(albumId)
+            songForLyrics = a.song.first
+            return "\(a.name): \(a.song.count) songs, year \(a.year.map(String.init) ?? "-")"
+        }
+        await check("search") { let r = try await client.search("the"); return "\(r.artist.count) artists, \(r.album.count) albums, \(r.song.count) songs" }
+        await check("playlists") {
+            let lists = try await client.playlists()
+            guard let first = lists.first else { return "none" }
+            let full = try await client.playlist(first.id)
+            return "\(lists.count) playlists; \(full.name) has \(full.entry.count) songs"
+        }
+        await check("starred") { let r = try await client.starred(); return "\(r.song.count) songs, \(r.album.count) albums, \(r.artist.count) artists" }
+        await check("lyrics") {
+            guard let song = songForLyrics else { return "no song" }
+            let lyrics = try await client.lyrics(for: song, profile: account.profile)
+            return "\(song.title): \(lyrics.map { "\($0.lines.count) lines, synced \($0.synced)" } ?? "none on server")"
+        }
+        await check("cover") {
+            let (data, response) = try await URLSession.shared.data(from: client.coverURL(songForLyrics?.coverArt ?? albumId, size: 300))
+            return "\((response as? HTTPURLResponse)?.statusCode ?? 0), \(data.count) bytes"
         }
     }
 
