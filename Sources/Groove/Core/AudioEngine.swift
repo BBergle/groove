@@ -130,6 +130,9 @@ final class AudioEngine: @unchecked Sendable {
         queue.async {
             self.paused = true
             for deck in self.decks { deck.player.pause() }
+            // Stop the output too: tvOS judges "playing" by whether sound is going out, and with
+            // the engine running (silently) it answers the remote's play/pause button with Pause.
+            self.engine.pause()
         }
     }
 
@@ -205,7 +208,7 @@ final class AudioEngine: @unchecked Sendable {
             return fail(track.entry, "The sound output wouldn't start: \(error.localizedDescription)")
         }
         fill(deck)
-        if play { deck.player.play() }
+        if play { deck.player.play() } else { engine.pause() }  // no silent output while paused; see pause()
     }
 
     /// Opens a track as a new run. `outputRate` nil asks tvOS for the track's own rate first
