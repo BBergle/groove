@@ -288,8 +288,9 @@ final class AudioEngine: @unchecked Sendable {
             if let buffer = chunk.buffer, buffer.frameLength > 0 {
                 deck.outstanding += 1
                 deck.player.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self] _ in
-                    self?.queue.async {
-                        guard let self, deck.generation == generation else { return }
+                    guard let self else { return }
+                    self.queue.async {
+                        guard deck.generation == generation else { return }
                         deck.outstanding -= 1
                         if deck.outstanding == 0, deck.run?.waiting == true {
                             deck.run?.starved = true
@@ -353,8 +354,9 @@ final class AudioEngine: @unchecked Sendable {
         let marker = AVAudioPCMBuffer(pcmFormat: run.output, frameCapacity: 1)!
         marker.frameLength = 1
         deck.player.scheduleBuffer(marker, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            self?.queue.async {
-                guard let self, deck.generation == generation else { return }
+            guard let self else { return }
+            self.queue.async {
+                guard deck.generation == generation else { return }
                 if deck.fading {
                     let player = deck.player
                     self.clear(deck)

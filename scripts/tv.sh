@@ -22,7 +22,7 @@ case "${1:-gen}" in
     TEAM=$(tr -d ' \n' < team.local 2>/dev/null || true)
     [ -n "$TEAM" ] || { echo "Put your Apple team id in team.local" >&2; exit 1; }
     xcodebuild -quiet -project Groove.xcodeproj -scheme Groove -configuration Release -destination "id=$DEVICE" \
-      -derivedDataPath "$DD" -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" build
+      -derivedDataPath "$DD" -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM" build
     xcrun devicectl device install app --device "$DEVICE" "$DD/Build/Products/Release-appletvos/Groove.app"
     xcrun devicectl device process launch --device "$DEVICE" "$APP_ID"
     ;;
