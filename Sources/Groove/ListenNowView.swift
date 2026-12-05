@@ -4,6 +4,7 @@ import SwiftUI
 /// played lately, what is new in the library, your most played, and a few random picks.
 struct ListenNowView: View {
     @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
     @State private var shelves: [Shelf] = []
     @State private var loaded = false
 
@@ -23,7 +24,12 @@ struct ListenNowView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 50) {
-                Text("Listen Now").font(.largeTitle.bold()).padding(.horizontal, 80)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Listen Now").font(.largeTitle.bold())
+                    Spacer()
+                    Button { playback.shuffleLibrary() } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                }
+                .padding(.horizontal, 80)
                 ForEach(shelves) { shelf in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(shelf.title).font(.title3.bold()).padding(.horizontal, 80)

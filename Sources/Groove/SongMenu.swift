@@ -9,6 +9,7 @@ struct SongMenu: View {
     var body: some View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { playback.playNext([song]) }
         Button("Play Later", systemImage: "text.line.last.and.arrowtriangle.forward") { playback.playLater([song]) }
+        Button("Start Station", systemImage: "dot.radiowaves.left.and.right") { playback.startStation(from: song) }
         Button(actions.isStarred(song) ? "Unfavorite" : "Favorite",
                systemImage: actions.isStarred(song) ? "heart.slash" : "heart") { actions.toggleStar(song) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { actions.adding = [song] }

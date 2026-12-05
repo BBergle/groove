@@ -126,6 +126,28 @@ final class Playback {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    /// A queue of songs like `song`, starting with it; a random mix when the server knows none.
+    func startStation(from song: Song) {
+        guard let client else { return }
+        setQueue([song])
+        Task {
+            var similar = (try? await client.similarSongs(song.id)) ?? []
+            if similar.isEmpty { similar = (try? await client.randomSongs(count: 50)) ?? [] }
+            let fresh = similar.filter { $0.id != song.id }
+            guard currentEntry?.song.id == song.id, queue.count == 1, !fresh.isEmpty else { return }
+            playLater(fresh)
+        }
+    }
+
+    /// The whole library, shuffled.
+    func shuffleLibrary() {
+        guard let client else { return }
+        Task {
+            let songs = (try? await client.randomSongs(count: 200)) ?? []
+            if !songs.isEmpty { setQueue(songs) }
+        }
+    }
+
     // MARK: Up Next
 
     func playNext(_ songs: [Song]) { insert(songs, at: index + 1) }

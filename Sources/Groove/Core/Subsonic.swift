@@ -59,6 +59,18 @@ struct SubsonicClient: Sendable {
                       key: "searchResult3") ?? SearchResult()
     }
 
+    /// Songs like this one (the server asks Last.fm or its own data; empty when it has none).
+    func similarSongs(_ songId: String, count: Int = 50) async throws -> [Song] {
+        let list: Wrapped<Song> = try await get("getSimilarSongs2", [("id", songId), ("count", "\(count)")], key: "similarSongs2", items: "song")
+        return list.items
+    }
+
+    /// A random mix from the whole library.
+    func randomSongs(count: Int = 100) async throws -> [Song] {
+        let list: Wrapped<Song> = try await get("getRandomSongs", [("size", "\(count)")], key: "randomSongs", items: "song")
+        return list.items
+    }
+
     func starred() async throws -> SearchResult { try await find("getStarred2", key: "starred2") ?? SearchResult() }
 
     func star(songId: String) async throws { try await call("star", [("id", songId)]) }

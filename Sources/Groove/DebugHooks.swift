@@ -126,6 +126,8 @@ enum DebugHooks {
                 case "playnext": if let last = album.song.last { playback.playNext([last]) }
                 case "playlater": if let last = album.song.last { playback.playLater([last]) }
                 case "remove": if let first = playback.upNext.first { playback.remove(first) }
+                case "station": if let song = playback.current { playback.startStation(from: song) }
+                case "shuffle": playback.shuffleLibrary()
                 case let seek where seek.hasPrefix("seek:"): playback.seek(to: Double(seek.dropFirst(5)) ?? 0)
                 default: log.error("TEST: unknown step \(action, privacy: .public)")
                 }
