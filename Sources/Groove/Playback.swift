@@ -73,9 +73,13 @@ final class Playback {
 
     // MARK: Transport
 
+    /// Goes up each time a new queue starts playing; the app shows Now Playing when it does.
+    private(set) var queueStarts = 0
+
     func setQueue(_ songs: [Song], startIndex: Int = 0) {
         guard songs.indices.contains(startIndex) else { return }
         queue = songs.map(QueueEntry.init)
+        queueStarts += 1
         wantsPlay = true
         start(at: startIndex)
     }

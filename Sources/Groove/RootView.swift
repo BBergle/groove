@@ -23,6 +23,9 @@ struct RootView: View {
             Tab(value: TabChoice.search, role: .search) { browsing($searchPath) { SearchView() } }
             Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }
         }
+        .onChange(of: playback.queueStarts) { tab = .nowPlaying }
+        // The remote's play/pause works on every screen, as in Apple Music.
+        .onPlayPauseCommand { if playback.current != nil { playback.toggle() } }
         #if DEBUG
         .task {
             if let route = DebugHooks.openRoute { listenPath = [route] }

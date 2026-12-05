@@ -35,7 +35,6 @@ struct NowPlayingView: View {
                 .padding(.horizontal, 80)
                 .padding(.top, 150)  // below the tab bar
                 .padding(.bottom, 60)
-                .onPlayPauseCommand { playback.toggle() }
                 .onMoveCommand { direction in
                     switch direction {
                     case .left: playback.skip(by: -10)
