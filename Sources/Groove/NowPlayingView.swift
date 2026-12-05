@@ -47,6 +47,9 @@ struct NowPlayingView: View {
                 Text("Nothing is playing").foregroundStyle(.secondary)
             }
         }
+        // No screen saver while music plays on this screen; elsewhere tvOS decides as usual.
+        .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .task(id: playback.current?.id) {
             let song = playback.current
             if let song { starred = song.isStarred ? [song.id] : starred.subtracting([song.id]) }
