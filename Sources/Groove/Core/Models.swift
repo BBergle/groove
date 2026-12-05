@@ -3,7 +3,7 @@ import Foundation
 // What Navidrome (Subsonic API, OpenSubsonic extensions) returns, decoded leniently: a missing or
 // mistyped field becomes nil or empty instead of failing the whole answer.
 
-struct Song: Decodable, Hashable, Identifiable, Sendable {
+struct Song: LibraryItem, Hashable, Identifiable, Sendable {
     var id: String
     var title: String
     var album: String?
@@ -26,6 +26,7 @@ struct Song: Decodable, Hashable, Identifiable, Sendable {
     var bitDepth: Int?
     var channelCount: Int?
     var starred: String?
+    var isExternal: Bool
 
     var isStarred: Bool { starred != nil }
 
@@ -51,10 +52,11 @@ struct Song: Decodable, Hashable, Identifiable, Sendable {
         bitDepth = c.opt("bitDepth")
         channelCount = c.opt("channelCount")
         starred = c.opt("starred")
+        isExternal = c.opt("isExternal") ?? false
     }
 }
 
-struct Album: Decodable, Hashable, Identifiable, Sendable {
+struct Album: LibraryItem, Hashable, Identifiable, Sendable {
     var id: String
     var name: String
     var artist: String
@@ -66,6 +68,7 @@ struct Album: Decodable, Hashable, Identifiable, Sendable {
     var year: Int?
     var genre: String?
     var starred: String?
+    var isExternal: Bool
     /// Filled by getAlbum only.
     var song: [Song]
 
@@ -82,16 +85,22 @@ struct Album: Decodable, Hashable, Identifiable, Sendable {
         year = c.opt("year")
         genre = c.opt("genre")
         starred = c.opt("starred")
-        song = c.opt("song") ?? []
+        isExternal = c.opt("isExternal") ?? false
+        song = c.library("song")
+        if !song.isEmpty {  // Octo counts the outside songs it added; count what is left
+            songCount = song.count
+            duration = song.reduce(0) { $0 + $1.duration }
+        }
     }
 }
 
-struct Artist: Decodable, Hashable, Identifiable, Sendable {
+struct Artist: LibraryItem, Hashable, Identifiable, Sendable {
     var id: String
     var name: String
     var coverArt: String?
     var albumCount: Int
     var starred: String?
+    var isExternal: Bool
     /// Filled by getArtist only.
     var album: [Album]
 
@@ -102,7 +111,8 @@ struct Artist: Decodable, Hashable, Identifiable, Sendable {
         coverArt = c.opt("coverArt")
         albumCount = c.opt("albumCount") ?? 0
         starred = c.opt("starred")
-        album = c.opt("album") ?? []
+        isExternal = c.opt("isExternal") ?? false
+        album = c.library("album")
     }
 }
 
@@ -128,9 +138,11 @@ struct Playlist: Decodable, Hashable, Identifiable, Sendable {
         duration = c.opt("duration") ?? 0
         coverArt = c.opt("coverArt")
         readonly = c.opt("readonly") ?? false
-        entry = c.opt("entry") ?? []
+        entry = c.library("entry")
     }
 }
+
+extension Playlist: LibraryItem { var isExternal: Bool { false } }
 
 /// search3 and getStarred2 both answer with artists, albums and songs.
 struct SearchResult: Decodable, Sendable {
@@ -142,9 +154,9 @@ struct SearchResult: Decodable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
-        artist = c.opt("artist") ?? []
-        album = c.opt("album") ?? []
-        song = c.opt("song") ?? []
+        artist = c.library("artist")
+        album = c.library("album")
+        song = c.library("song")
     }
 }
 
@@ -166,6 +178,12 @@ struct ServerProfile: Sendable, Equatable {
     var isOcto: Bool { extensions.contains { $0.hasPrefix("octo") } }
 }
 
+/// Something an Octo server may add from outside the library (`isExternal`: a song streamed
+/// from YouTube, an album from a catalog). Groove shows the library only, so lists drop them.
+protocol LibraryItem: Decodable {
+    var isExternal: Bool { get }
+}
+
 // MARK: Lenient decoding
 
 struct AnyKey: CodingKey, ExpressibleByStringLiteral {
@@ -184,5 +202,10 @@ extension KeyedDecodingContainer where Key == AnyKey {
         if let value = try? decodeIfPresent(T.self, forKey: key) { return value }
         if T.self == Int.self, let text = try? decodeIfPresent(String.self, forKey: key) { return Int(text) as? T }
         return nil
+    }
+
+    /// The list at `key` without Octo's outside items.
+    func library<T: LibraryItem>(_ key: AnyKey) -> [T] {
+        ((opt(key) as [T]?) ?? []).filter { !$0.isExternal }
     }
 }

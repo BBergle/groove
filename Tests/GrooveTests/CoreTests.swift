@@ -44,4 +44,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lyrics.lines.map(\.text), ["Line one", "Line two"])
         XCTAssertNil(parseLRC("  \n "))
     }
+
+    func testOctoOutsideItemsAreDropped() throws {
+        let json = #"{"id":"a","name":"The Yes Album","songCount":3,"duration":600,"song":[{"id":"1","duration":300},{"id":"x","duration":196,"isExternal":true},{"id":"2","duration":300,"isExternal":false}]}"#
+        let album = try JSONDecoder().decode(Album.self, from: Data(json.utf8))
+        XCTAssertEqual(album.song.map(\.id), ["1", "2"])
+        XCTAssertEqual(album.songCount, 2)
+        XCTAssertEqual(album.duration, 600)
+        let found = try JSONDecoder().decode(SearchResult.self, from: Data(#"{"album":[{"id":"o","isExternal":true},{"id":"l"}]}"#.utf8))
+        XCTAssertEqual(found.album.map(\.id), ["l"])
+    }
 }

@@ -158,7 +158,7 @@ struct SubsonicClient: Sendable {
     }
 
     /// A list nested one level down (getPlaylists: playlists.playlist).
-    private func get<T: Decodable>(_ endpoint: String, _ params: [(String, String)] = [], key: String, items: String) async throws -> Wrapped<T> {
+    private func get<T: LibraryItem>(_ endpoint: String, _ params: [(String, String)] = [], key: String, items: String) async throws -> Wrapped<T> {
         let data = try await fetch(endpoint, params)
         let decoder = JSONDecoder()
         decoder.userInfo[.payloadKey] = key
@@ -245,13 +245,13 @@ private struct Envelope<T: Decodable>: Decodable {
 private struct Empty: Decodable {}
 
 /// A list under its own key (getAlbumList2: albumList2.album).
-private struct Wrapped<T: Decodable>: Decodable {
+private struct Wrapped<T: LibraryItem>: Decodable {
     var items: [T]
     init(items: [T]) { self.items = items }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
         let key = decoder.userInfo[.itemsKey] as? String ?? (T.self == Album.self ? "album" : "entry")
-        items = c.opt(AnyKey(key)) ?? []
+        items = c.library(AnyKey(key))
     }
 }
 
