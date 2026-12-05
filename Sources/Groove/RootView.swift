@@ -54,6 +54,7 @@ struct RootView: View {
                 case .album(let id): AlbumView(albumId: id)
                 case .artist(let id): ArtistView(artistId: id)
                 case .playlist(let id): PlaylistView(playlistId: id)
+                case .mix(let mix): MixView(mix: mix)
                 }
             }
         }

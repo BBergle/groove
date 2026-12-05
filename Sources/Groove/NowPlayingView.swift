@@ -35,8 +35,14 @@ struct NowPlayingView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, idle ? 0 : 70)  // below the tab bar
                 .padding(.bottom, idle ? 0 : 190)  // above the controls
+                // In turn, so nothing crosses: going idle the controls fade before the cover
+                // grows into their space; waking, the cover settles before they come back.
+                .animation(.smooth(duration: 0.8).delay(idle ? 0.25 : 0), value: idle)
                 // Faded, not removed, so focus stays on the same button when they come back.
-                .overlay(alignment: .bottom) { controls(song).opacity(idle ? 0 : 1) }
+                .overlay(alignment: .bottom) {
+                    controls(song).opacity(idle ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.25).delay(idle ? 0 : 0.65), value: idle)
+                }
                 .padding(.horizontal, 80)
                 .padding(.bottom, 60)
             } else {
@@ -51,7 +57,7 @@ struct NowPlayingView: View {
         .background { RemoteActivity(swallow: idle) { wake() } }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled, playback.isPlaying { withAnimation(.smooth(duration: 0.9)) { idle = true } }
+            if !Task.isCancelled, playback.isPlaying { idle = true }
         }
         .onChange(of: playback.isPlaying) { if !playback.isPlaying { wake() } }
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
@@ -95,16 +101,25 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The column keeps its width while the cover grows (idle), so the title never re-wraps
+    /// mid-animation. Opening or closing a panel does change it: the title then cross-fades from
+    /// one layout to the other instead of morphing between line breaks.
     private func songInfo(_ song: Song, compact: Bool) -> some View {
         VStack(alignment: compact ? .leading : .center, spacing: 16) {
             // Sized so a two-line title, the timeline and the buttons always fit below.
             CoverImage(coverId: song.coverArt, size: idle ? (compact ? 520 : 640) : (compact ? 420 : 460))
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
-            Text(song.title).font(.title2.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
+            ZStack(alignment: compact ? .leading : .center) {
+                VStack(alignment: compact ? .leading : .center, spacing: 16) {
+                    Text(song.title).font(.title2.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .multilineTextAlignment(compact ? .leading : .center)
+                .id(compact)
+                .transition(.opacity)
+            }
         }
-        .frame(width: compact ? (idle ? 520 : 420) : 900)
-        .animation(.smooth, value: compact)
+        .frame(width: compact ? 520 : 900, alignment: compact ? .leading : .center)
     }
 
     private func controls(_ song: Song) -> some View {
@@ -127,7 +142,7 @@ struct NowPlayingView: View {
 
     private func wake() {
         lastActivity = Date()
-        if idle { withAnimation(.smooth(duration: 0.5)) { idle = false } }
+        idle = false
     }
 
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }

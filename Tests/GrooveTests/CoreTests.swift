@@ -69,4 +69,11 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(first.red, 0.6)
         XCTAssertLessThan(first.green, 0.25)
     }
+
+    /// Weekly mixes turn over on Monday: Sunday and Monday are different weeks, Monday to Sunday the same.
+    func testMixWeekStartsMonday() throws {
+        func day(_ d: Int) -> Date { DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: d, hour: 12).date! }
+        XCTAssertNotEqual(WeeklyMixes.weekKey(day(6)), WeeklyMixes.weekKey(day(7)))  // Sun 6, Mon 7 Dec
+        XCTAssertEqual(WeeklyMixes.weekKey(day(7)), WeeklyMixes.weekKey(day(13)))
+    }
 }

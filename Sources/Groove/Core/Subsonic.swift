@@ -36,6 +36,13 @@ struct SubsonicClient: Sendable {
         return list.items
     }
 
+    /// Albums released between two years, newest first.
+    func albums(releasedFrom newest: Int, to oldest: Int, size: Int = 30) async throws -> [Album] {
+        let list: Wrapped<Album> = try await get("getAlbumList2", [("type", "byYear"), ("fromYear", "\(newest)"), ("toYear", "\(oldest)"),
+                                                                  ("size", "\(size)")], key: "albumList2")
+        return list.items
+    }
+
     func artists() async throws -> [Artist] {
         let index: ArtistIndex = try await get("getArtists", key: "artists")
         return index.index.flatMap(\.artist)

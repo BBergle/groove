@@ -34,33 +34,42 @@ struct ArtistCard: View {
     }
 }
 
-/// Cover with a caption, as a button label.
-struct Tile: View {
-    let coverId: String?
+/// Artwork with a caption, as a button label.
+struct Tile<Art: View>: View {
     let title: String
     var subtitle: String?
     var round = false
+    @ViewBuilder var art: Art
     @Environment(\.isFocused) private var focused
 
-    /// Square covers take tvOS's own lift, shine and tilt. That effect is square, so round artist
+    /// Square art takes tvOS's own lift, shine and tilt. That effect is square, so round artist
     /// pictures lift by themselves instead.
     @ViewBuilder private var cover: some View {
         if round {
-            CoverImage(coverId: coverId, round: true)
-                .scaleEffect(focused ? 1.1 : 1)
+            art.scaleEffect(focused ? 1.1 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 16)
-                .animation(.easeOut(duration: 0.18), value: focused)
         } else {
-            CoverImage(coverId: coverId).hoverEffect(.highlight)
+            art.hoverEffect(.highlight)
         }
     }
 
     var body: some View {
         VStack(alignment: round ? .center : .leading, spacing: 6) {
             cover.padding(.bottom, 22)
-            Text(title).font(.callout).lineLimit(1)
-            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            // The lifted art grows over the caption; tvOS moves it down only for its own images.
+            Group {
+                Text(title).font(.callout).lineLimit(1)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .offset(y: focused ? 16 : 0)
         }
+        .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+
+extension Tile where Art == CoverImage {
+    init(coverId: String?, title: String, subtitle: String? = nil, round: Bool = false) {
+        self.init(title: title, subtitle: subtitle, round: round) { CoverImage(coverId: coverId, round: round) }
     }
 }
 
@@ -71,7 +80,7 @@ struct Shelf<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 30) {  // room for a focused tile to grow up
             Text(title).font(.title3.bold())
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Layout.spacing) {
@@ -91,4 +100,5 @@ enum Route: Hashable {
     case album(String)
     case artist(String)
     case playlist(String)
+    case mix(Mix)
 }

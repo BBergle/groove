@@ -56,6 +56,9 @@ struct Song: LibraryItem, Hashable, Identifiable, Sendable {
     }
 }
 
+/// Saved with the weekly mixes; the keys are the property names, which `init(from:)` reads back.
+extension Song: Encodable {}
+
 struct Album: LibraryItem, Hashable, Identifiable, Sendable {
     var id: String
     var name: String
@@ -69,6 +72,8 @@ struct Album: LibraryItem, Hashable, Identifiable, Sendable {
     var genre: String?
     var starred: String?
     var isExternal: Bool
+    /// How often the album has been played; nil when the server doesn't say.
+    var playCount: Int?
     /// Filled by getAlbum only.
     var song: [Song]
 
@@ -86,6 +91,7 @@ struct Album: LibraryItem, Hashable, Identifiable, Sendable {
         genre = c.opt("genre")
         starred = c.opt("starred")
         isExternal = c.opt("isExternal") ?? false
+        playCount = c.opt("playCount")
         song = c.library("song")
         if !song.isEmpty {  // Octo counts the outside songs it added; count what is left
             songCount = song.count

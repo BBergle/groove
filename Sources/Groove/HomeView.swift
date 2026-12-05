@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The home page, Apple Music style, from what Navidrome knows about your listening: what you
-/// played lately, what is new in the library, your most played, and a few random picks.
+/// The home page, Apple Music style: mixes made for you each week, new releases from your artists,
+/// then what you played lately, what is new in the library and your most played.
 struct HomeView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @State private var shelves: [Row] = []
+    @State private var mixes: [Mix] = []
+    @State private var newReleases: [Album] = []
     @State private var loaded = false
 
     struct Row: Identifiable {
@@ -18,13 +20,18 @@ struct HomeView: View {
         (.recent, "Recently Played"),
         (.newest, "Recently Added"),
         (.frequent, "Most Played"),
-        (.random, "Something Different"),
     ]
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
                 Button { playback.shuffleLibrary() } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                if !mixes.isEmpty {
+                    Shelf(title: "Made for You", columns: 4) { ForEach(mixes) { MixCard(mix: $0) } }
+                }
+                if !newReleases.isEmpty {
+                    Shelf(title: "New Releases") { ForEach(newReleases) { AlbumCard(album: $0) } }
+                }
                 ForEach(shelves) { row in
                     Shelf(title: row.title) { ForEach(row.albums) { AlbumCard(album: $0) } }
                 }
@@ -34,6 +41,12 @@ struct HomeView: View {
             }
         }
         .task(id: account.client?.baseURL) { await load() }
+        .task(id: account.client?.baseURL) {
+            guard let client = account.client else { return }
+            let year = Calendar.current.component(.year, from: .now)
+            newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 20)) ?? []
+            mixes = await WeeklyMixes.thisWeek(client: client)
+        }
     }
 
     private func load() async {
