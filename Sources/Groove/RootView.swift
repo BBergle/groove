@@ -5,17 +5,23 @@ struct RootView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
+    @State private var tab = TabChoice.library
+
+    enum TabChoice: Hashable { case nowPlaying, library, search, settings }
 
     var body: some View {
         @Bindable var actions = actions
-        TabView {
+        TabView(selection: $tab) {
             if playback.current != nil {
-                Tab("Now Playing", systemImage: "play.circle") { NowPlayingView() }
+                Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) { NowPlayingView() }
             }
-            Tab("Library", systemImage: "music.note.house") { browsing { LibraryView() } }
-            Tab(role: .search) { browsing { SearchView() } }
-            Tab("Settings", systemImage: "gearshape") { SettingsView() }
+            Tab("Library", systemImage: "music.note.house", value: TabChoice.library) { browsing { LibraryView() } }
+            Tab(value: TabChoice.search, role: .search) { browsing { SearchView() } }
+            Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }
         }
+        #if DEBUG
+        .task { if await DebugHooks.run(account: account, playback: playback) { tab = .nowPlaying } }
+        #endif
         .sheet(item: Binding(get: { actions.adding.map(SongBatch.init) }, set: { actions.adding = $0?.songs })) {
             AddToPlaylistSheet(songs: $0.songs)
         }

@@ -42,7 +42,17 @@ struct SubsonicClient: Sendable {
     }
 
     func artist(_ id: String) async throws -> Artist { try await get("getArtist", [("id", id)], key: "artist") }
-    func album(_ id: String) async throws -> Album { try await get("getAlbum", [("id", id)], key: "album") }
+    /// The album with its songs in play order: by disc, then track. (Navidrome can send a
+    /// multi-disc album interleaved by track number.)
+    func album(_ id: String) async throws -> Album {
+        var album: Album = try await get("getAlbum", [("id", id)], key: "album")
+        album.song = album.song.enumerated().sorted { a, b in
+            let left = (a.element.discNumber ?? 1, a.element.track ?? .max, a.offset)
+            let right = (b.element.discNumber ?? 1, b.element.track ?? .max, b.offset)
+            return left < right
+        }.map(\.element)
+        return album
+    }
 
     func search(_ query: String, artists: Int = 10, albums: Int = 20, songs: Int = 40) async throws -> SearchResult {
         try await find("search3", [("query", query), ("artistCount", "\(artists)"), ("albumCount", "\(albums)"), ("songCount", "\(songs)")],

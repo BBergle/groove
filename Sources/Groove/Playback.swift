@@ -212,8 +212,9 @@ final class Playback {
 
     /// Follows the engine: position, play state, and the join into the next track.
     private func tick() {
-        isPlaying = engine.isPlaying && wantsPlay
-        guard !isLoading, let position = engine.position() else { return }
+        isPlaying = engine.isPlaying && wantsPlay && !engine.hasEnded
+        // After the last track the player's clock runs on over silence: hold the position at the end.
+        guard !isLoading, !engine.hasEnded, let position = engine.position() else { return }
         if position.entry != currentEntry?.id, let at = queue.firstIndex(where: { $0.id == position.entry }) {
             // The engine has carried on into the next track.
             index = at
