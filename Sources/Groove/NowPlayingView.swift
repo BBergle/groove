@@ -33,7 +33,7 @@ struct NowPlayingView: View {
                     controls(song)
                 }
                 .padding(.horizontal, 80)
-                .padding(.top, 150)  // below the tab bar
+                .padding(.top, 70)  // below the tab bar
                 .padding(.bottom, 60)
             } else {
                 Text("Nothing is playing").foregroundStyle(.secondary)
@@ -78,12 +78,13 @@ struct NowPlayingView: View {
 
     private func songInfo(_ song: Song, compact: Bool) -> some View {
         VStack(alignment: compact ? .leading : .center, spacing: 16) {
-            CoverImage(coverId: song.coverArt, size: compact ? 440 : 500)
+            // Sized so a two-line title, the timeline and the buttons always fit below.
+            CoverImage(coverId: song.coverArt, size: compact ? 420 : 460)
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
-            Text(song.title).font(.title2.bold()).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Text(song.title).font(.title2.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(width: compact ? 440 : 900)
+        .frame(width: compact ? 420 : 900)
         .animation(.smooth, value: compact)
     }
 
