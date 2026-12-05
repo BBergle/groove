@@ -54,7 +54,10 @@ struct AlbumView: View {
     }
 
     private func tracks(_ album: Album) -> some View {
-        ScrollView { TrackList(songs: album.song, numbered: true) }.focusSection()
+        ScrollView { TrackList(songs: album.song, numbered: true) }
+            .contentMargins(.horizontal, 30, for: .scrollContent)  // room for the focused row to grow
+            .contentMargins(.vertical, 20, for: .scrollContent)
+            .focusSection()
     }
 
     private func details(_ album: Album) -> String {

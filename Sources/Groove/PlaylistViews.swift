@@ -95,6 +95,9 @@ struct PlaylistView: View {
                             }
                         }
                     }
+                    .contentMargins(.horizontal, 30, for: .scrollContent)
+                    .contentMargins(.vertical, 20, for: .scrollContent)
+                    .focusSection()
                 }
             } else if let error {
                 Text(error).foregroundStyle(.secondary)

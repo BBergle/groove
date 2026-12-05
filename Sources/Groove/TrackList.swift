@@ -10,7 +10,7 @@ struct TrackList<Extra: View>: View {
     @ViewBuilder var extra: (Int, Song) -> Extra
 
     var body: some View {
-        LazyVStack(spacing: 2) {
+        LazyVStack(spacing: 6) {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
                 if let disc = discHeading(at: index) {
                     Text("Disc \(disc)").font(.callout.bold()).foregroundStyle(.secondary)
