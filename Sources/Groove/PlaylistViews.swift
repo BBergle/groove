@@ -86,6 +86,7 @@ struct PlaylistView: View {
                         if let error { Text(error).font(.caption).foregroundStyle(.red) }
                     }
                     .frame(width: 500)
+                    .focusSection()
                     ScrollView {
                         TrackList(songs: playlist.entry) { index, _ in
                             if !playlist.readonly {

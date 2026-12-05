@@ -7,6 +7,7 @@ struct AlbumView: View {
     let albumId: String
     @State private var album: Album?
     @State private var error: String?
+    @FocusState private var playFocused: Bool
 
     var body: some View {
         Group {
@@ -15,6 +16,7 @@ struct AlbumView: View {
                     header(album)
                     tracks(album)
                 }
+                .defaultFocus($playFocused, true)  // arriving on the page starts on Play
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
             } else {
@@ -31,11 +33,13 @@ struct AlbumView: View {
         VStack(alignment: .leading, spacing: 20) {
             CoverImage(coverId: album.coverArt, size: 500)
             Text(album.name).font(.title2.bold()).lineLimit(2)
-            NavigationLink(value: Route.artist(album.artistId ?? "")) {
-                Text(album.displayArtist ?? album.artist).foregroundStyle(.pink)
+            if let artistId = album.artistId {
+                NavigationLink(value: Route.artist(artistId)) {
+                    Label(album.displayArtist ?? album.artist, systemImage: "music.mic")
+                }
+            } else {
+                Text(album.displayArtist ?? album.artist).foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
-            .disabled(album.artistId == nil)
             Text(details(album)).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 ForEach(qualityBadges(album.song), id: \.self) { badge in
@@ -46,11 +50,13 @@ struct AlbumView: View {
             }
             HStack(spacing: 24) {
                 Button { playback.setQueue(album.song) } label: { Label("Play", systemImage: "play.fill") }
+                    .focused($playFocused)
                 Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
             }
             .disabled(album.song.isEmpty)
         }
         .frame(width: 500)
+        .focusSection()  // left from the tracks lands here, wherever the buttons sit
     }
 
     private func tracks(_ album: Album) -> some View {
