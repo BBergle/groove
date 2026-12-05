@@ -60,6 +60,8 @@ final class AudioEngine: @unchecked Sendable {
         var ended = false
         var lastPosition: EnginePosition?
         var details = AudioDetails()
+        /// Channels of the mixer → output connection: what actually reaches tvOS.
+        var mixChannels = 0
     }
 
     private struct DeckView: @unchecked Sendable {
@@ -152,7 +154,13 @@ final class AudioEngine: @unchecked Sendable {
     var hasEnded: Bool { shared.withLock { $0.ended } }
     /// A track is loaded (playing or paused), so resuming makes sense.
     var hasTrack: Bool { shared.withLock { !$0.views.isEmpty } }
-    var details: AudioDetails { shared.withLock { $0.details } }
+    var details: AudioDetails {
+        shared.withLock { state in
+            var details = state.details
+            details.mixChannels = state.mixChannels
+            return details
+        }
+    }
 
     /// The entry being heard now and how far into it, allowing for the output's latency. During a
     /// crossfade that is the incoming track as soon as its first frame is heard.
@@ -262,11 +270,29 @@ final class AudioEngine: @unchecked Sendable {
         guard deck.format != format else { return }
         let restart = restartingEngine && engine.isRunning
         if restart { engine.stop() }
+        if restartingEngine { connectOutput() }
         engine.disconnectNodeOutput(deck.player)
-        // The mixer → output connection is left to the engine, so it follows the hardware.
         engine.connect(deck.player, to: engine.mainMixerNode, format: format)
         deck.format = format
         if restart { engine.prepare() }
+    }
+
+    /// Connects the mixer to the output at the hardware's current channel count and speaker map.
+    /// AVAudioEngine keeps a connection's old format when the hardware changes (stereo at launch,
+    /// 6 channels once a 5.1 track asks for them), which would fold surround down to stereo.
+    private func connectOutput() {
+        // The session, not outputNode, has the current hardware: outputNode reports the old
+        // format until the engine restarts.
+        let session = AVAudioSession.sharedInstance()
+        let rate = session.sampleRate, channels = AVAudioChannelCount(session.outputNumberOfChannels)
+        guard rate > 0, channels > 0 else { return }
+        let format = channels > 2
+            ? AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: AudioSession.outputLayout(channels: channels))
+            : AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels)
+        guard let format else { return }
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: format)
+        shared.withLock { $0.mixChannels = Int(format.channelCount) }
+        log.info("Output: \(format.description, privacy: .public)")
     }
 
     /// Keeps about two seconds scheduled ahead of what a deck is playing.
@@ -456,6 +482,8 @@ struct AudioDetails: Sendable, Equatable {
     var sourceCodec: String = ""
     var playerRate: Double = 0
     var playerChannels: Int = 0
+    /// What Groove's mixer sends to tvOS.
+    var mixChannels: Int = 0
     var converting = false
 
     init() {}

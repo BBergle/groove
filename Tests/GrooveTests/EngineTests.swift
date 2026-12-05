@@ -168,4 +168,16 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(out.samples.count, 4_800)
         XCTAssertTrue(first.nextIncompatible)
     }
+
+    func testOutputLayoutKeepsTheHDMIOrder() {
+        let hdmi: [AudioChannelLabel] = [kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_LFEScreen,
+                                         kAudioChannelLabel_Center, kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround]
+        let layout = AudioSession.layout(hdmi)
+        XCTAssertEqual(layout.channelCount, 6)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: layout)
+        XCTAssertEqual(format.channelCount, 6)
+        let first = UnsafeRawPointer(layout.layout) + MemoryLayout<AudioChannelLayout>.offset(of: \.mChannelDescriptions)!
+        let labels = (0..<6).map { first.assumingMemoryBound(to: AudioChannelDescription.self)[$0].mChannelLabel }
+        XCTAssertEqual(labels, hdmi)
+    }
 }

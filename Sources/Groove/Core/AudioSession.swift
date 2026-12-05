@@ -35,6 +35,39 @@ enum AudioSession {
         return session.sampleRate
     }
 
+    /// The speaker map for a multichannel output: the HDMI port's own channel labels when it
+    /// names them all (the mixer routes by label, so center can't land on the LFE), else the
+    /// usual order for the count.
+    static func outputLayout(channels: AVAudioChannelCount) -> AVAudioChannelLayout {
+        let labels = AVAudioSession.sharedInstance().currentRoute.outputs.first?.channels?.map(\.channelLabel) ?? []
+        if labels.count == Int(channels), !labels.contains(kAudioChannelLabel_Unknown), !labels.contains(kAudioChannelLabel_Unused) {
+            return layout(labels)
+        }
+        switch channels {
+        case 6: return AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_5_1_A)!
+        case 8: return AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_7_1_C)!
+        default: return AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | channels)!
+        }
+    }
+
+    /// A layout listing `labels` in order.
+    static func layout(_ labels: [AudioChannelLabel]) -> AVAudioChannelLayout {
+        let offset = MemoryLayout<AudioChannelLayout>.offset(of: \.mChannelDescriptions)!
+        let size = offset + labels.count * MemoryLayout<AudioChannelDescription>.stride
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: max(size, MemoryLayout<AudioChannelLayout>.size),
+                                                   alignment: MemoryLayout<AudioChannelLayout>.alignment)
+        defer { raw.deallocate() }
+        let layout = raw.bindMemory(to: AudioChannelLayout.self, capacity: 1)
+        layout.pointee.mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions
+        layout.pointee.mChannelBitmap = AudioChannelBitmap(rawValue: 0)
+        layout.pointee.mNumberChannelDescriptions = UInt32(labels.count)
+        let descriptions = (raw + offset).bindMemory(to: AudioChannelDescription.self, capacity: labels.count)
+        for (i, label) in labels.enumerated() {
+            descriptions[i] = AudioChannelDescription(mChannelLabel: label, mChannelFlags: [], mCoordinates: (0, 0, 0))
+        }
+        return AVAudioChannelLayout(layout: layout)
+    }
+
     /// What the system is doing with Groove's sound right now, for the Audio details panel.
     static func snapshot() -> OutputDetails {
         let session = AVAudioSession.sharedInstance()

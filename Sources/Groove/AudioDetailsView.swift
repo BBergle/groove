@@ -28,6 +28,7 @@ struct AudioDetailsView: View {
                 section("Groove plays", [
                     ("Sample rate", hz(audio.playerRate) + (audio.converting ? "  (converted, mastering quality)" : "")),
                     ("Channels", "\(audio.playerChannels)"),
+                    ("Mixed to", audio.mixChannels > 0 ? "\(audio.mixChannels) channels" : "—"),
                 ])
                 section("Apple TV sends", [
                     ("Output", "\(output.portName) (\(output.portType))"),
@@ -50,6 +51,9 @@ struct AudioDetailsView: View {
 
     private func warnings(_ audio: AudioDetails) -> [String] {
         var out: [String] = []
+        if audio.mixChannels > 0 && audio.sourceChannels > audio.mixChannels {
+            out.append("Groove mixes \(audio.sourceChannels) channels down to \(audio.mixChannels).")
+        }
         if audio.sourceChannels > output.channels && output.channels > 0 {
             out.append("Folded down from \(audio.sourceChannels) to \(output.channels) channels.")
         }
