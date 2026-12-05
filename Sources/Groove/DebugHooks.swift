@@ -54,6 +54,9 @@ enum DebugHooks {
             let start = min(Int(env["GROOVE_TEST_TRACK"] ?? "") ?? 0, max(0, album.song.count - 1))
             log.info("TEST: album \(album.name, privacy: .public) (\(album.id, privacy: .public)), \(album.song.count) songs, start \(start)")
             log.info("TEST: order \(album.song.prefix(4).map { "\($0.discNumber ?? 0)-\($0.track ?? 0) \($0.title)" }.joined(separator: " | "), privacy: .public)")
+            if let song = album.song[safe: start] {
+                log.info("TEST: start song suffix \(song.suffix ?? "nil", privacy: .public) type \(song.contentType ?? "nil", privacy: .public) rate \(song.samplingRate ?? 0) ch \(song.channelCount ?? 0) id \(song.id, privacy: .public)")
+            }
             playback.setQueue(album.song, startIndex: start)
             if let seekEnd = Double(env["GROOVE_TEST_SEEK_END"] ?? "") {
                 for _ in 0..<100 where playback.isLoading || !playback.isPlaying { try? await Task.sleep(for: .milliseconds(100)) }
