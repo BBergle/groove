@@ -4,18 +4,18 @@ import SwiftUI
 /// focus down the list switches sections, the way tvOS sidebars do.
 struct LibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case albums = "Albums", artists = "Artists", playlists = "Playlists", favorites = "Favorites"
+        case liked = "Liked Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
         var id: Self { self }
         var icon: String {
             switch self {
+            case .liked: "heart"
             case .albums: "square.stack"
             case .artists: "music.mic"
             case .playlists: "music.note.list"
-            case .favorites: "heart"
             }
         }
     }
-    @State private var section = Section.albums
+    @State private var section = Section.liked
     @FocusState private var focused: Section?
 
     var body: some View {
@@ -35,10 +35,10 @@ struct LibraryView: View {
             .onChange(of: focused) { if let focused { section = focused } }
             ScrollView {
                 switch section {
+                case .liked: LikedView()
                 case .albums: AlbumsGrid()
                 case .artists: ArtistsGrid()
                 case .playlists: PlaylistsGrid()
-                case .favorites: FavoritesView()
                 }
             }
             .scrollClipDisabled()  // focused tiles grow past the column

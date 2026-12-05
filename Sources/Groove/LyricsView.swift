@@ -38,7 +38,7 @@ struct LyricsView: View {
         let isActive = index == active
         let distance = active.map { abs(index - $0) } ?? 0
         return Text(line.text.isEmpty ? "♪" : line.text)
-            .font(.system(size: 52, weight: .bold))
+            .font(.system(size: 60, weight: .bold))
             .foregroundStyle(.white.opacity(isActive ? 1 : 0.35))
             .scaleEffect(isActive ? 1 : 0.94, anchor: .leading)
             .blur(radius: isActive ? 0 : min(Double(distance), 3) * 0.8)
@@ -54,7 +54,7 @@ struct PlainLyricsView: View {
     var body: some View {
         ScrollView {
             Text(lyrics.lines.map(\.text).joined(separator: "\n"))
-                .font(.title3)
+                .font(.title2.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusable()
         }

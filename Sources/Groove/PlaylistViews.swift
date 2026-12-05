@@ -117,8 +117,8 @@ struct PlaylistView: View {
     }
 }
 
-/// Everything you have hearted: songs, then albums and artists.
-struct FavoritesView: View {
+/// Everything you have liked: songs, then albums and artists.
+struct LikedView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @State private var starred: SearchResult?
@@ -128,21 +128,20 @@ struct FavoritesView: View {
         VStack(alignment: .leading, spacing: 40) {
             if let starred {
                 if starred.song.isEmpty && starred.album.isEmpty && starred.artist.isEmpty {
-                    Text("Nothing hearted yet. Long-press a song or album and choose Favorite.").foregroundStyle(.secondary)
+                    Text("Nothing liked yet. Tap the heart on Now Playing or an album, or long-press a song and choose Like.").foregroundStyle(.secondary)
                 }
                 if !starred.song.isEmpty {
-                    HStack {
-                        Text("Songs").font(.title3.bold())
-                        Spacer()
+                    HStack(spacing: 24) {
+                        Button { playback.setQueue(starred.song) } label: { Label("Play", systemImage: "play.fill") }
                         Button { playback.setQueue(starred.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
                     }
                     TrackList(songs: starred.song)
                 }
                 if !starred.album.isEmpty {
-                    Shelf(title: "Albums", columns: 4) { ForEach(starred.album) { AlbumCard(album: $0) } }
+                    Shelf(title: "Liked Albums", columns: 4) { ForEach(starred.album) { AlbumCard(album: $0) } }
                 }
                 if !starred.artist.isEmpty {
-                    Shelf(title: "Artists", columns: 5) { ForEach(starred.artist) { ArtistCard(artist: $0) } }
+                    Shelf(title: "Liked Artists", columns: 5) { ForEach(starred.artist) { ArtistCard(artist: $0) } }
                 }
             } else if let error {
                 Text(error).foregroundStyle(.secondary)

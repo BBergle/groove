@@ -56,6 +56,6 @@ Debug builds also read `GROOVE_TEST_*` launch variables for scripted simulator r
 ## Roadmap
 
 1. ReplayGain (optional; off keeps the path bit-for-bit).
-2. Browse and a Radio tab (Listen Now, Start Station and Shuffle Library exist already).
+2. Browse and a Radio tab (Home, Start Station and Shuffle Library exist already).
 3. Requests: Lidarr first, later an own small backend container (discovery, request tracking).
 4. Octo server extras (search beyond the library, charts, mixes) as an optional add-on.

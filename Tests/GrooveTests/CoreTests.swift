@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Groove
 
@@ -53,5 +54,19 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(album.duration, 600)
         let found = try JSONDecoder().decode(SearchResult.self, from: Data(#"{"album":[{"id":"o","isExternal":true},{"id":"l"}]}"#.utf8))
         XCTAssertEqual(found.album.map(\.id), ["l"])
+    }
+
+    /// A red title on black should give red, not the dark brown an average would.
+    @MainActor func testPaletteKeepsTheCoversVividColor() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        context.setFillColor(CGColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)); context.fill(CGRect(x: 0, y: 40, width: 64, height: 12))
+        let colors = try XCTUnwrap(CoverPalette.pick(try XCTUnwrap(context.makeImage())))
+        XCTAssertEqual(colors.count, 4)
+        let first = colors[0].resolve(in: EnvironmentValues())
+        XCTAssertGreaterThan(first.red, 0.6)
+        XCTAssertLessThan(first.green, 0.25)
     }
 }

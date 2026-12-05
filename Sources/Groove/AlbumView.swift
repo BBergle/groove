@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Apple Music's album page: cover and actions on the left, the tracks on the right.
+/// Apple Music's album page: cover, details and actions across the top, the tracks under them.
 struct AlbumView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
+    @Environment(LibraryActions.self) private var actions
     let albumId: String
     @State private var album: Album?
     @State private var error: String?
@@ -12,10 +13,13 @@ struct AlbumView: View {
     var body: some View {
         Group {
             if let album {
-                HStack(alignment: .top, spacing: 80) {
-                    header(album)
-                    tracks(album)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 50) {
+                        header(album)
+                        TrackList(songs: album.song, numbered: true)
+                    }
                 }
+                .scrollClipDisabled()  // the focused row grows past the edges
                 .defaultFocus($playFocused, true)  // arriving on the page starts on Play
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
@@ -30,8 +34,15 @@ struct AlbumView: View {
     }
 
     private func header(_ album: Album) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            CoverImage(coverId: album.coverArt, size: 500)
+        HStack(alignment: .bottom, spacing: 50) {
+            CoverImage(coverId: album.coverArt, size: 360)
+            info(album)
+        }
+        .focusSection()
+    }
+
+    private func info(_ album: Album) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
             Text(album.name).font(.title2.bold()).lineLimit(2)
             if let artistId = album.artistId {
                 NavigationLink(value: Route.artist(artistId)) {
@@ -51,19 +62,15 @@ struct AlbumView: View {
             HStack(spacing: 24) {
                 Button { playback.setQueue(album.song) } label: { Label("Play", systemImage: "play.fill") }
                     .focused($playFocused)
+                    .disabled(album.song.isEmpty)
                 Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                    .disabled(album.song.isEmpty)
+                Button { actions.toggleStar(album) } label: {
+                    Label(actions.isStarred(album) ? "Unlike" : "Like",
+                          systemImage: actions.isStarred(album) ? "heart.fill" : "heart").labelStyle(.iconOnly)
+                }
             }
-            .disabled(album.song.isEmpty)
         }
-        .frame(width: 500)
-        .focusSection()  // left from the tracks lands here, wherever the buttons sit
-    }
-
-    private func tracks(_ album: Album) -> some View {
-        ScrollView { TrackList(songs: album.song, numbered: true) }
-            .contentMargins(.horizontal, 30, for: .scrollContent)  // room for the focused row to grow
-            .contentMargins(.vertical, 20, for: .scrollContent)
-            .focusSection()
     }
 
     private func details(_ album: Album) -> String {

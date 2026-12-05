@@ -3,7 +3,7 @@ import XCTest
 /// Drives Groove in the simulator with the Siri Remote and saves screenshots, for checking focus
 /// and layout by eye. scripts/drive.sh passes the steps; plain test runs skip it.
 ///
-/// Steps, space separated: up down left right select hold menu playpause (each may end in *N),
+/// Steps, space separated: up down left right select hold menu playpause (each may end in *N), hold:BUTTON:SECONDS,
 /// wait:SECONDS, shot:NAME.
 final class Drive: XCTestCase {
     func testDrive() throws {
@@ -28,6 +28,9 @@ final class Drive: XCTestCase {
                 for _ in 0..<count { remote.press(button); usleep(350_000) }
             } else if name == "hold" {
                 remote.press(.select, forDuration: 1.2)
+            } else if name.hasPrefix("hold:") {  // hold:right:3 holds right for 3 seconds
+                let bits = name.split(separator: ":")
+                remote.press(buttons[String(bits[1])] ?? .select, forDuration: bits.count > 2 ? Double(bits[2]) ?? 1.2 : 1.2)
             } else if name.hasPrefix("wait:") {
                 usleep(UInt32((Double(name.dropFirst(5)) ?? 1) * 1_000_000))
             } else if name.hasPrefix("shot:") {

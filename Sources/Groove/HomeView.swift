@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The home page, Apple Music style, from what Navidrome knows about your listening: what you
 /// played lately, what is new in the library, your most played, and a few random picks.
-struct ListenNowView: View {
+struct HomeView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @State private var shelves: [Row] = []

@@ -5,30 +5,38 @@ struct RootView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
-    @State private var tab = TabChoice.listenNow
-    @State private var listenPath: [Route] = []
+    @State private var tab = TabChoice.home
+    /// The tab a song was picked on; Menu on Now Playing goes back there (to the same page).
+    @State private var cameFrom: TabChoice?
+    @State private var homePath: [Route] = []
     @State private var libraryPath: [Route] = []
     @State private var searchPath: [Route] = []
 
-    enum TabChoice: Hashable { case nowPlaying, listenNow, library, search, settings }
+    enum TabChoice: Hashable { case nowPlaying, home, library, search, settings }
 
     var body: some View {
         @Bindable var actions = actions
         TabView(selection: $tab) {
             if playback.current != nil {
-                Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) { NowPlayingView() }
+                Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) {
+                    NowPlayingView().onExitCommand(perform: cameFrom.map { from in { tab = from } })
+                }
             }
-            Tab("Listen Now", systemImage: "play.square.stack", value: TabChoice.listenNow) { browsing($listenPath) { ListenNowView() } }
-            Tab("Library", systemImage: "music.note.house", value: TabChoice.library) { browsing($libraryPath) { LibraryView() } }
+            Tab("Home", systemImage: "house", value: TabChoice.home) { browsing($homePath) { HomeView() } }
+            Tab("Library", systemImage: "books.vertical", value: TabChoice.library) { browsing($libraryPath) { LibraryView() } }
             Tab(value: TabChoice.search, role: .search) { browsing($searchPath) { SearchView() } }
             Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }
         }
-        .onChange(of: playback.queueStarts) { tab = .nowPlaying }
+        .onChange(of: playback.queueStarts) {
+            if tab != .nowPlaying { cameFrom = tab }
+            tab = .nowPlaying
+        }
+        .onChange(of: tab) { if tab != .nowPlaying { cameFrom = nil } }
         // The remote's play/pause works on every screen, as in Apple Music.
         .onPlayPauseCommand { if playback.current != nil { playback.toggle() } }
         #if DEBUG
         .task {
-            if let route = DebugHooks.openRoute { listenPath = [route] }
+            if let route = DebugHooks.openRoute { homePath = [route] }
             if await DebugHooks.run(account: account, playback: playback), DebugHooks.openRoute == nil { tab = .nowPlaying }
         }
         #endif

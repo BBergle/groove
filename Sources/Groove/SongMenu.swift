@@ -10,7 +10,7 @@ struct SongMenu: View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { playback.playNext([song]) }
         Button("Play Later", systemImage: "text.line.last.and.arrowtriangle.forward") { playback.playLater([song]) }
         Button("Start Station", systemImage: "dot.radiowaves.left.and.right") { playback.startStation(from: song) }
-        Button(actions.isStarred(song) ? "Unfavorite" : "Favorite",
+        Button(actions.isStarred(song) ? "Unlike" : "Like",
                systemImage: actions.isStarred(song) ? "heart.slash" : "heart") { actions.toggleStar(song) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { actions.adding = [song] }
         if let albumId = song.albumId {
@@ -32,7 +32,7 @@ struct AlbumMenu: View {
     var body: some View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { withSongs { playback.playNext($0) } }
         Button("Play Later", systemImage: "text.line.last.and.arrowtriangle.forward") { withSongs { playback.playLater($0) } }
-        Button(actions.isStarred(album) ? "Unfavorite" : "Favorite",
+        Button(actions.isStarred(album) ? "Unlike" : "Like",
                systemImage: actions.isStarred(album) ? "heart.slash" : "heart") { actions.toggleStar(album) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { withSongs { actions.adding = $0 } }
     }

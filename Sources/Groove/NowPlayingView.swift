@@ -1,15 +1,19 @@
 import SwiftUI
 
 /// Apple Music-style player: the cover's colors drift behind; cover and song on the left, synced
-/// lyrics (or Up Next) on the right; progress and buttons along the bottom. With the progress bar
-/// focused, clickpad left/right skips 10 s.
+/// lyrics (or Up Next) on the right; progress and buttons along the bottom. Left alone while music
+/// plays, the tab bar and buttons fade away and the cover grows; the next press only brings them back.
 struct NowPlayingView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
+    @Environment(LibraryActions.self) private var actions
     @State private var lyrics = LyricsModel()
     @State private var colors = CoverPalette.quiet
     @State private var panel = NowPlayingView.initialPanel
-    @State private var starred: Set<String> = []
+    @State private var idle = false
+    @State private var lastActivity = Date()
+    @FocusState private var timelineFocused: Bool
+    @State private var queuesSeen = 0
 
     enum Panel: String { case lyrics, upNext, audio, none }
 
@@ -24,16 +28,16 @@ struct NowPlayingView: View {
         ZStack {
             Background(colors: colors).ignoresSafeArea()
             if let song = playback.current {
-                VStack(spacing: 40) {
-                    HStack(alignment: .center, spacing: 80) {
-                        songInfo(song, compact: showsPanel)
-                        if showsPanel { panelView.frame(maxWidth: .infinity, maxHeight: .infinity) }
-                    }
-                    .frame(maxHeight: .infinity)
-                    controls(song)
+                HStack(alignment: .center, spacing: 80) {
+                    songInfo(song, compact: showsPanel)
+                    if showsPanel { panelView.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, idle ? 0 : 70)  // below the tab bar
+                .padding(.bottom, idle ? 0 : 190)  // above the controls
+                // Faded, not removed, so focus stays on the same button when they come back.
+                .overlay(alignment: .bottom) { controls(song).opacity(idle ? 0 : 1) }
                 .padding(.horizontal, 80)
-                .padding(.top, 70)  // below the tab bar
                 .padding(.bottom, 60)
             } else {
                 Text("Nothing is playing").foregroundStyle(.secondary)
@@ -42,9 +46,24 @@ struct NowPlayingView: View {
         // No screen saver while music plays on this screen; elsewhere tvOS decides as usual.
         .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .toolbarVisibility(idle ? .hidden : .visible, for: .tabBar)
+        .onExitCommand(perform: idle ? { wake() } : nil)  // Menu wakes first, then goes back as usual
+        .background { RemoteActivity(swallow: idle) { wake() } }
+        .task(id: lastActivity) {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, playback.isPlaying { withAnimation(.smooth(duration: 0.9)) { idle = true } }
+        }
+        .onChange(of: playback.isPlaying) { if !playback.isPlaying { wake() } }
+        // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
+        // past this tab leaves focus in the tab bar.)
+        .task(id: playback.queueStarts) {
+            guard playback.queueStarts != queuesSeen else { return }
+            queuesSeen = playback.queueStarts
+            try? await Task.sleep(for: .milliseconds(150))  // let the tab switch settle first
+            timelineFocused = true
+        }
         .task(id: playback.current?.id) {
             let song = playback.current
-            if let song { starred = song.isStarred ? [song.id] : starred.subtracting([song.id]) }
             if let cover = song?.coverArt, let client = account.client {
                 let found = await CoverPalette.colors(cover, client: client)
                 withAnimation(.easeInOut(duration: 1.2)) { colors = found }
@@ -79,47 +98,42 @@ struct NowPlayingView: View {
     private func songInfo(_ song: Song, compact: Bool) -> some View {
         VStack(alignment: compact ? .leading : .center, spacing: 16) {
             // Sized so a two-line title, the timeline and the buttons always fit below.
-            CoverImage(coverId: song.coverArt, size: compact ? 420 : 460)
+            CoverImage(coverId: song.coverArt, size: idle ? (compact ? 520 : 640) : (compact ? 420 : 460))
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
             Text(song.title).font(.title2.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(width: compact ? 420 : 900)
+        .frame(width: compact ? (idle ? 520 : 420) : 900)
         .animation(.smooth, value: compact)
     }
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
-            Timeline()
+            Timeline(focus: $timelineFocused)
             HStack(spacing: 36) {
                 Spacer()
-                Button { favorite(song) } label: { Image(systemName: starred.contains(song.id) ? "heart.fill" : "heart") }
-                Button { toggle(.lyrics) } label: { Image(systemName: "quote.bubble") }
+                Button { act { actions.toggleStar(song) } } label: { Image(systemName: actions.isStarred(song) ? "heart.fill" : "heart") }
+                Button { act { toggle(.lyrics) } } label: { Image(systemName: "quote.bubble") }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
-                Button { toggle(.upNext) } label: { Image(systemName: "list.bullet") }
-                Button { toggle(.audio) } label: { Image(systemName: "waveform") }
+                Button { act { toggle(.upNext) } } label: { Image(systemName: "list.bullet") }
+                Button { act { toggle(.audio) } } label: { Image(systemName: "waveform") }
             }
             .font(.title3)
         }
     }
 
-    private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
+    /// A press while the controls are hidden only brings them back.
+    private func act(_ action: () -> Void) { if idle { wake() } else { action() } }
 
-    private func favorite(_ song: Song) {
-        guard let client = account.client else { return }
-        let on = !starred.contains(song.id)
-        if on { starred.insert(song.id) } else { starred.remove(song.id) }
-        Task {
-            do {
-                if on { try await client.star(songId: song.id) } else { try await client.unstar(songId: song.id) }
-            } catch {
-                if on { starred.remove(song.id) } else { starred.insert(song.id) }  // put it back
-            }
-        }
+    private func wake() {
+        lastActivity = Date()
+        if idle { withAnimation(.smooth(duration: 0.5)) { idle = false } }
     }
+
+    private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
 }
 
-/// The cover's four colors, drifting slowly, darkened so white text reads over them.
+/// The cover's four colors, drifting slowly, dimmed a touch so white text reads over them.
 private struct Background: View {
     let colors: [Color]
 
@@ -131,12 +145,72 @@ private struct Background: View {
                 [0, 0.5], [Float(0.5 + 0.2 * sin(t)), Float(0.5 + 0.2 * cos(t * 0.8))], [1, 0.5],
                 [0, 1], [0.5, 1], [1, 1],
             ], colors: palette)
-            .overlay(Color.black.opacity(0.35))
+            .overlay(Color.black.opacity(0.15))
         }
     }
 
     private var palette: [Color] {
         let c = colors.count == 4 ? colors : CoverPalette.quiet
         return [c[0], c[1], c[2], c[1], c[0], c[3], c[2], c[3], c[0]]
+    }
+}
+
+/// Calls `touched` on every arrow or touch on the remote. With `swallow` on, that press does nothing
+/// else: it only wakes the screen. (Select never reaches a window recognizer, as the focused
+/// SwiftUI button takes it first, so the buttons check for idle themselves; see `act`. On the remote
+/// a click starts with a touch, which this does see.)
+private struct RemoteActivity: UIViewRepresentable {
+    let swallow: Bool
+    let touched: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> Host { Host(coordinator: context.coordinator) }
+    func updateUIView(_ view: Host, context: Context) {
+        context.coordinator.touched = touched
+        context.coordinator.swallow = swallow
+    }
+    static func dismantleUIView(_ view: Host, coordinator: Coordinator) { coordinator.detach() }
+
+    final class Host: UIView {
+        let coordinator: Coordinator
+        init(coordinator: Coordinator) { self.coordinator = coordinator; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        override func didMoveToWindow() { coordinator.attach(to: window) }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var touched: () -> Void = {}
+        var swallow = false { didSet { recognizer?.cancelsTouchesInView = swallow } }
+        private var recognizer: UILongPressGestureRecognizer?
+
+        func attach(to window: UIWindow?) {
+            detach()
+            guard let window else { return }
+            let watcher = UILongPressGestureRecognizer(target: self, action: #selector(fired))
+            watcher.minimumPressDuration = 0
+            watcher.allowedPressTypes = [UIPress.PressType.upArrow, .downArrow, .leftArrow, .rightArrow, .select, .menu]
+                .map { NSNumber(value: $0.rawValue) }
+            watcher.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+            watcher.cancelsTouchesInView = swallow
+            watcher.delaysTouchesEnded = false
+            watcher.delegate = self
+            window.addGestureRecognizer(watcher)
+            recognizer = watcher
+        }
+
+        func detach() {
+            recognizer.map { $0.view?.removeGestureRecognizer($0) }
+            recognizer = nil
+        }
+
+        @objc private func fired(_ r: UILongPressGestureRecognizer) { if r.state == .began { touched() } }
+
+        /// Awake, everything else sees the press too; asleep, nothing does.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !swallow
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            swallow
+        }
     }
 }
