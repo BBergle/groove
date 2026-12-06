@@ -9,19 +9,25 @@ struct AlbumView: View {
     @State private var album: Album?
     @State private var error: String?
     @State private var colors = CoverPalette.quiet
-    @FocusState private var playFocused: Bool
+    @FocusState private var header: HeaderItem?
+    private enum HeaderItem { case artist, play, shuffle, like, more }
 
     var body: some View {
         Group {
             if let album {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 50) {
-                        header(album)
-                        TrackList(songs: album.song, numbered: true)
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 50) {
+                            header(album).id("top")
+                            TrackList(songs: album.song, numbered: true)
+                        }
                     }
+                    .scrollClipDisabled()  // the focused row grows past the edges
+                    .defaultFocus($header, .play)  // arriving on the page starts on Play
+                    // Back up from the songs, tvOS scrolls only until the button shows, leaving the
+                    // cover and the tab bar cut off: go all the way to the top.
+                    .onChange(of: header) { if header != nil { withAnimation { scroller.scrollTo("top", anchor: .top) } } }
                 }
-                .scrollClipDisabled()  // the focused row grows past the edges
-                .defaultFocus($playFocused, true)  // arriving on the page starts on Play
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
             } else {
@@ -53,6 +59,7 @@ struct AlbumView: View {
             if let artistId = album.artistId {
                 NavigationLink(value: Route.artist(artistId)) { Text(album.displayArtist ?? album.artist) }
                     .buttonStyle(TextLinkStyle())
+                    .focused($header, equals: .artist)
             } else {
                 Text(album.displayArtist ?? album.artist).font(.title3).foregroundStyle(.secondary)
             }
@@ -68,17 +75,20 @@ struct AlbumView: View {
             HStack(spacing: 24) {
                 Button { playback.setQueue(album.song) } label: { Label("Play", systemImage: "play.fill") }
                     .mainButton(colors[0])
-                    .focused($playFocused)
+                    .focused($header, equals: .play)
                     .disabled(album.song.isEmpty)
                 Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
                     .disabled(album.song.isEmpty)
+                    .focused($header, equals: .shuffle)
                 Button { actions.toggleStar(album) } label: {
                     Label(actions.isStarred(album) ? "Unlike" : "Like",
                           systemImage: actions.isStarred(album) ? "heart.fill" : "heart").labelStyle(.iconOnly)
                 }
                 .buttonBorderShape(.circle)
+                .focused($header, equals: .like)
                 Menu { AlbumMenu(album: album) } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
                     .buttonBorderShape(.circle)
+                    .focused($header, equals: .more)
             }
             .buttonStyle(.glass)
         }
