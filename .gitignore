@@ -4,3 +4,5 @@ build/
 DerivedData/
 *.local
 Sources/Groove/Info.plist
+CLAUDE.local.md
+.claude/settings.local.json
