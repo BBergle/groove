@@ -76,42 +76,70 @@ struct SettingsView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @Environment(MyLibrary.self) private var library
+    @State private var confirmSignOut = false
 
     var body: some View {
         @Bindable var playback = playback
-        Form {
-                Section {
-                    LabeledContent("Hidden Artists", value: "\(library.hiddenArtistIds.count)")
-                } header: {
-                    Text("Library")
-                } footer: {
-                    Text("Your library is everything on the server except the artists you hide with Remove from Library. Albums and songs you like stay in your library either way. Search always covers the whole server.")
+        // A centered column of rows, as tvOS Settings draws it. The scroll view doesn't clip, so a
+        // focused row can grow past the column without its corners being cut off.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 56) {
+                group("Library", footer: "Your library is everything on the server except the artists you hide with Remove from Library. Albums and songs you like stay in your library either way. Search always covers the whole server.") {
+                    InfoRow(title: "Hidden Artists", value: "\(library.hiddenArtistIds.count)")
                 }
-                Section {
+                group("Playback", footer: "Songs from the same album always play gaplessly. Each song is downloaded whole before it plays; Download Ahead readies more of what's coming, for a slow or busy network.") {
                     Choice("Between Albums", selection: $playback.crossfadeSeconds,
                            options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
                     Choice("Download Ahead", selection: $playback.downloadAhead,
                            options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
-                } header: {
-                    Text("Playback")
-                } footer: {
-                    Text("Songs from the same album always play gaplessly. Each song is downloaded whole before it plays; Download Ahead readies more of what's coming, for a slow or busy network.")
                 }
-                Section {
-                    LabeledContent("Server", value: account.serverAddress)
-                    LabeledContent("Signed In As", value: account.username + (account.isOcto ? " · Octo" : ""))
-                    Button("Sign Out", role: .destructive) { account.signOut() }
-                } header: {
-                    Text("Account")
+                group("Account", footer: nil) {
+                    InfoRow(title: "Server", value: account.serverAddress)
+                    InfoRow(title: "Signed In As", value: account.username + (account.isOcto ? " · Octo" : ""))
+                    Button { confirmSignOut = true } label: { Text("Sign Out").foregroundStyle(.red) }
+                        .buttonStyle(RowButtonStyle(selected: true))
                 }
             }
-            .frame(maxWidth: 1100)
+            .frame(maxWidth: 1200)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 30)
+        }
+        .scrollClipDisabled()
+        .confirmationDialog("Sign out of this server?", isPresented: $confirmSignOut) {
+            Button("Sign Out", role: .destructive) { account.signOut() }
+        } message: {
+            Text("Your library choices and pins stay on this Apple TV.")
+        }
+    }
+
+    private func group(_ title: String, footer: String?, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title3.bold()).foregroundStyle(.secondary).padding(.horizontal, 24)
+            VStack(spacing: 10) { rows() }.font(.title3)
+            if let footer {
+                Text(footer).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.top, 6)
+            }
+        }
+    }
+}
+
+/// A setting that can't be changed here: the same shape as a row, quieter, never focused.
+private struct InfoRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 20)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.06)))
     }
 }
 
 
-/// A settings row that steps to the next value on each click, as tvOS Settings does for short
-/// lists (a picker's own page came up blank inside the tab).
 private struct Choice<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -126,8 +154,13 @@ private struct Choice<Value: Hashable>: View {
     var body: some View {
         let index = options.firstIndex { $0.0 == selection } ?? 0
         Button { selection = options[(index + 1) % options.count].0 } label: {
-            LabeledContent(title, value: options[index].1)
+            HStack {
+                Text(title)
+                Spacer()
+                Text(options[index].1).opacity(0.6)
+            }
         }
+        .buttonStyle(RowButtonStyle(selected: true))
     }
 }
 
