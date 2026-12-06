@@ -42,10 +42,11 @@ struct AudioDetailsView: View {
                 }
                 .font(.callout)
             }
-            .fixedSize(horizontal: true, vertical: false)  // one column as wide as its longest line,
-            .frame(maxWidth: .infinity)                     // centered in the panel under the header
+            .fixedSize(horizontal: true, vertical: false)  // one column as wide as its longest line, beside the cover
+            .frame(maxWidth: .infinity, alignment: .leading)
             .focusable()  // so a long panel (many speakers) can still scroll
         }
+        .defaultScrollAnchor(.center)  // level with the cover rather than up at the top
         .task {
             while !Task.isCancelled {
                 output = AudioSession.snapshot()

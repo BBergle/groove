@@ -31,7 +31,11 @@ struct NowPlayingView: View {
             if let song = playback.current {
                 HStack(alignment: .center, spacing: 80) {
                     songInfo(song, compact: showsPanel)
-                    if showsPanel { panelView.frame(maxWidth: .infinity, maxHeight: .infinity) }
+                    if showsPanel {
+                        // Audio details are short: as wide as they need, so cover and details sit centered together.
+                        panelView.fixedSize(horizontal: panel == .audio, vertical: false)
+                            .frame(maxWidth: panel == .audio ? nil : .infinity, maxHeight: .infinity)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, idle ? 0 : 70)  // below the tab bar
