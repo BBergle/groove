@@ -67,12 +67,12 @@ struct NowPlayingView: View {
             try? await Task.sleep(for: .milliseconds(100))  // focus first, then hide
             if !Task.isCancelled { idle = true }
         }
-        // Pausing shows the controls. Starting again (after a pause, a seek or the next song loading)
-        // starts the idle wait over without showing them: a seek caught mid-load at the 6 s check
-        // would otherwise leave them up for good, and a skip while hidden must stay hidden.
-        .onChange(of: playback.isPlaying) {
-            if playback.isPlaying { lastActivity = Date() } else if !playback.isLoading { wake() }
-        }
+        // Pausing (the listener's, not the engine's gap between songs) shows the controls. Sound
+        // starting again (after a pause, a seek or the next song loading) starts the idle wait
+        // over without showing them: a seek caught mid-load at the 6 s check would otherwise
+        // leave them up for good, and the next song must not bring them back.
+        .onChange(of: playback.wantsPlay) { if !playback.wantsPlay { wake() } }
+        .onChange(of: playback.isPlaying) { if playback.isPlaying { lastActivity = Date() } }
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
         // past this tab leaves focus in the tab bar.)
         .task(id: playback.queueStarts) {
@@ -161,10 +161,10 @@ struct NowPlayingView: View {
     }
 
     /// The same size for every symbol, so the focus circles match.
-    /// `on` puts a dot under a switch that is on (shuffle, repeat).
+    /// `on`: a switch that is on (shuffle, repeat) sits in a filled circle, plain when off.
     private func icon(_ name: String, on: Bool = false) -> some View {
         Image(systemName: name).frame(width: 44, height: 44)
-            .overlay(alignment: .bottom) { Circle().frame(width: 6, height: 6).offset(y: 12).opacity(on ? 1 : 0) }
+            .background { Circle().fill(.white.opacity(on ? 0.28 : 0)).padding(-14) }
     }
 
     /// A press while the controls are hidden only brings them back.

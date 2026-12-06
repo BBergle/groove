@@ -66,7 +66,9 @@ final class Playback {
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     /// Whether the listener wants sound (play pressed), whatever the engine is doing right now.
-    @ObservationIgnored private var wantsPlay = false
+    /// Now Playing shows its controls when this turns off, not when the engine merely pauses
+    /// between songs.
+    private(set) var wantsPlay = false
     @ObservationIgnored private var loadToken = UUID()
     @ObservationIgnored private var scrobbled: UUID?
     @ObservationIgnored private var nowPlayingSent: UUID?
