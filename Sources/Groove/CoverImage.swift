@@ -6,7 +6,8 @@ struct CoverImage: View {
     let coverId: String?
     var size: CGFloat? = nil
     var round = false
-    @State private var loaded: UIImage?
+    /// The image and the cover it is for: a reused row must not show the cover it had before.
+    @State private var loaded: (key: String, image: UIImage)?
 
     /// A few fixed sizes, so the same cover is fetched and cached once for every place it shows.
     private var pixels: Int {
@@ -17,8 +18,10 @@ struct CoverImage: View {
         }
     }
 
+    private var key: String { coverId.map { "\($0)-\(pixels)" } ?? "" }
+
     var body: some View {
-        let image = loaded ?? coverId.flatMap { CoverCache.shared.cached($0, pixels: pixels) }
+        let image = coverId.flatMap { CoverCache.shared.cached($0, pixels: pixels) } ?? (loaded?.key == key ? loaded?.image : nil)
         Rectangle()
             .fill(.quaternary)
             .overlay {
@@ -31,9 +34,9 @@ struct CoverImage: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(width: size, height: size)
             .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous)))
-            .task(id: coverId.map { "\($0)-\(pixels)" }) {
+            .task(id: key) {
                 guard let coverId, let client = account.client else { loaded = nil; return }
-                loaded = await CoverCache.shared.image(coverId, pixels: pixels, client: client)
+                if let image = await CoverCache.shared.image(coverId, pixels: pixels, client: client) { loaded = (key, image) }
             }
     }
 }

@@ -10,6 +10,8 @@ final class LibraryActions {
     var adding: [Song]?
     /// Bumped after a playlist changes, so lists showing playlists read them again.
     private(set) var playlistsChanged = 0
+    /// Bumped once the server has a like or unlike, so the liked lists read it again.
+    private(set) var likesChanged = 0
     private var starredSongs: [String: Bool] = [:]
     private var starredAlbums: [String: Bool] = [:]
 
@@ -60,7 +62,7 @@ final class LibraryActions {
     private func send(undo: @escaping @MainActor () -> Void, _ change: @escaping (SubsonicClient) async throws -> Void) {
         guard let client else { return undo() }
         Task {
-            do { try await change(client) } catch { undo() }
+            do { try await change(client); likesChanged += 1 } catch { undo() }
         }
     }
 }

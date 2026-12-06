@@ -128,6 +128,7 @@ struct PlaylistView: View {
 /// The songs you liked. (Liked albums have their own section.)
 struct LikedView: View {
     @Environment(Account.self) private var account
+    @Environment(LibraryActions.self) private var actions
     @Environment(Playback.self) private var playback
     @State private var starred: SearchResult?
     @State private var error: String?
@@ -153,7 +154,7 @@ struct LikedView: View {
                 ProgressView()
             }
         }
-        .task {
+        .task(id: actions.likesChanged) {
             guard let client = account.client else { return }
             do { starred = try await client.starred() } catch { self.error = error.localizedDescription }
         }

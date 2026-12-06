@@ -35,20 +35,30 @@ struct LibraryView: View {
             // Coming back from the grid lands on the section being shown, not the nearest row.
             .defaultFocus($focused, section, priority: .userInitiated)
             .onChange(of: focused) { if let focused { section = focused } }
-            ScrollView {
-                switch section {
-                case .liked: LikedView()
-                case .likedAlbums: LikedAlbumsGrid()
-                case .songs: SongsList()
-                case .albums: AlbumsGrid()
-                case .artists: ArtistsGrid()
-                case .playlists: PlaylistsGrid()
+            // Every section stays loaded (and keeps its scroll position); only the chosen one shows
+            // and takes focus, so moving down the list switches at once instead of loading again.
+            ZStack(alignment: .topLeading) {
+                ForEach(Section.allCases) { choice in
+                    ScrollView { page(choice) }
+                        .scrollClipDisabled()  // focused tiles grow past the column
+                        .opacity(choice == section ? 1 : 0)
+                        .disabled(choice != section)
                 }
             }
-            .scrollClipDisabled()  // focused tiles grow past the column
             .focusSection()
         }
         .defaultFocus($focused, section, priority: .userInitiated)  // arriving from the tab bar starts in the list
+    }
+
+    @ViewBuilder private func page(_ choice: Section) -> some View {
+        switch choice {
+        case .liked: LikedView()
+        case .likedAlbums: LikedAlbumsGrid()
+        case .songs: SongsList()
+        case .albums: AlbumsGrid()
+        case .artists: ArtistsGrid()
+        case .playlists: PlaylistsGrid()
+        }
     }
 }
 
@@ -168,7 +178,7 @@ struct LikedAlbumsGrid: View {
         LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
             ForEach(shown) { AlbumCard(album: $0) }
         }
-        .task {
+        .task(id: actions.likesChanged) {
             guard let client = account.client else { return }
             do { albums = try await client.starred().album } catch { self.error = error.localizedDescription }
         }
