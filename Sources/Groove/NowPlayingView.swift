@@ -142,16 +142,16 @@ struct NowPlayingView: View {
             Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 playMode
-                Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
-                    .focused($heartFocused)
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
+                // The heart sits in the middle, where focus lands coming down from the timeline.
+                Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
+                    .focused($heartFocused)
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
                 Button { act { toggle(.audio) } } label: { icon("waveform") }
             }
             .buttonStyle(IconButtonStyle())
             .font(.title3)
-            // Down from the full-width timeline lands on the first button; tvOS picked the last.
             .focusSection()
             .defaultFocus($heartFocused, true, priority: .userInitiated)
         }
@@ -236,19 +236,27 @@ struct Background: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            MeshGradient(width: 3, height: 3, points: [
-                [0, 0], [Float(0.5 + 0.35 * wave(t, 3)), 0], [1, 0],
-                [0, Float(0.5 + 0.35 * wave(t, 5))], [Float(0.5 + 0.38 * wave(t, 1)), Float(0.5 + 0.38 * wave(t, 2))],
-                [1, Float(0.5 + 0.35 * wave(t, 6))],
-                [0, 1], [Float(0.5 + 0.35 * wave(t, 4)), 1], [1, 1],
-            ], colors: palette)
-            .overlay(Color.black.opacity(dim))
+            MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: palette)
+                .overlay(Color.black.opacity(dim))
         }
+    }
+
+    /// The mesh at time `t`. The middle point wanders over most of the screen; the edge points
+    /// follow it (with a little drift of their own), so no patch of the mesh ever folds over. A
+    /// fold shows as a sharp crease, the background going suddenly unblurred.
+    static func points(at t: Double) -> [SIMD2<Float>] {
+        let cx = 0.5 + 0.32 * wave(t, 1), cy = 0.5 + 0.32 * wave(t, 2)
+        func edge(_ center: Double, _ seed: Double) -> Float { Float(0.1 + 0.8 * center + 0.08 * wave(t, seed)) }
+        return [
+            [0, 0], [edge(cx, 3), 0], [1, 0],
+            [0, edge(cy, 5)], [Float(cx), Float(cy)], [1, edge(cy, 6)],
+            [0, 1], [edge(cx, 4), 1], [1, 1],
+        ]
     }
 
     /// -1...1, slow: two sines with periods between about 30 and 90 seconds that never line up,
     /// so a color takes the better part of a minute to cross the screen.
-    private func wave(_ t: Double, _ seed: Double) -> Double {
+    private static func wave(_ t: Double, _ seed: Double) -> Double {
         let f = seed / 6
         // Mostly the first wave, so it swings all the way across; the second keeps it irregular.
         return 0.75 * sin(t * (0.12 + 0.08 * f) + seed * 2.3) + 0.25 * sin(t * (0.07 + 0.05 * f) + seed * 5.1)

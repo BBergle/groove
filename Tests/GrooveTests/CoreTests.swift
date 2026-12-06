@@ -97,3 +97,22 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(WeeklyMixes.weekKey(day(7)), WeeklyMixes.weekKey(day(13)))
     }
 }
+
+final class BackgroundTests: XCTestCase {
+    /// Every patch of the mesh stays a proper (convex, same-way-round) shape for two hours of
+    /// drift: a folded patch is the sharp, unblurred flash.
+    func testTheMeshNeverFolds() {
+        func cross(_ o: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+        var worst = Float.greatestFiniteMagnitude
+        for step in 0..<72_000 {
+            let p = Background.points(at: Double(step) / 10)
+            for r in 0..<2 {
+                for c in 0..<2 {
+                    let q = [p[r * 3 + c], p[r * 3 + c + 1], p[(r + 1) * 3 + c + 1], p[(r + 1) * 3 + c]]
+                    for i in 0..<4 { worst = min(worst, cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4])) }
+                }
+            }
+        }
+        XCTAssertGreaterThan(worst, 0.02)
+    }
+}
