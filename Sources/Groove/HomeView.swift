@@ -26,17 +26,17 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                Button { playback.shuffleLibrary(only: library.scope) } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { Label("Shuffle Library", systemImage: "shuffle") }
                 if !mixes.isEmpty {
                     Shelf(title: "Made for You", columns: 4) { ForEach(mixes) { MixCard(mix: $0) } }
                 }
-                let releases = newReleases.filter { library.includes($0.artistId) }
+                let releases = newReleases.filter(library.includes)
                 if !releases.isEmpty {
                     Shelf(title: "New Releases") { ForEach(releases) { AlbumCard(album: $0) } }
                 }
                 ForEach(shelves) { row in
                     // Recently Added is the library's; what you played is yours either way.
-                    let albums = row.id == .newest ? row.albums.filter { library.includes($0.artistId) } : row.albums
+                    let albums = row.id == .newest ? row.albums.filter(library.includes) : row.albums
                     if !albums.isEmpty { Shelf(title: row.title) { ForEach(albums) { AlbumCard(album: $0) } } }
                 }
                 if loaded && shelves.isEmpty {
@@ -49,7 +49,7 @@ struct HomeView: View {
             guard let client = account.client else { return }
             let year = Calendar.current.component(.year, from: .now)
             newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 60)) ?? []
-            mixes = await WeeklyMixes.thisWeek(client: client, library: library.scope)
+            mixes = await WeeklyMixes.thisWeek(client: client, hidden: library.hiddenArtistIds)
         }
     }
 

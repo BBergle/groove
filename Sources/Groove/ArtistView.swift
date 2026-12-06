@@ -36,15 +36,15 @@ struct ArtistView: View {
     }
 }
 
-/// Add to Library, or In Library to take the artist out again.
+/// In Library, or Add to Library to show a hidden artist again.
 struct LibraryButton: View {
     @Environment(MyLibrary.self) private var library
     let artistId: String
 
     var body: some View {
-        let added = library.contains(artistId)
+        let inLibrary = library.includes(artistId)
         Button { library.toggle(artistId) } label: {
-            Label(added ? "In Library" : "Add to Library", systemImage: added ? "checkmark" : "plus")
+            Label(inLibrary ? "In Library" : "Add to Library", systemImage: inLibrary ? "checkmark" : "plus")
         }
     }
 }

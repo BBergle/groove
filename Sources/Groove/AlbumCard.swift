@@ -33,8 +33,8 @@ struct ArtistCard: View {
         }
         .buttonStyle(.borderless)
         .contextMenu {
-            let added = library.contains(artist.id)
-            Button(added ? "Remove from Library" : "Add to Library", systemImage: added ? "minus" : "plus") {
+            let inLibrary = library.includes(artist.id)
+            Button(inLibrary ? "Remove from Library" : "Add to Library", systemImage: inLibrary ? "minus" : "plus") {
                 library.toggle(artist.id)
             }
         }

@@ -22,9 +22,9 @@ self-hosted servers (Plex first) to come. MIT licensed.
 - **Home:** Made for You mixes built on the device from your listening and refreshed every
   Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), New Releases from your artists,
   Recently Played, Recently Added and Most Played.
-- **Library:** Liked Songs, albums, artists and playlists. Your library is the artists you add
-  (Add to Library, or add everything on the server at once); Settings can show the whole server
-  instead. Search always covers the whole server.
+- **Library:** Liked Songs, albums, artists and playlists. Your library is everything on the
+  server except the artists you hide with Remove from Library; albums and songs you like stay
+  in either way. Search always covers the whole server.
 - **Now Playing:** the cover's colors drift behind; synced lyrics (from the server, then
   LRCLIB), Up Next and an **Audio details** panel showing the file, what Groove plays and what
   the Apple TV sends over HDMI. Left alone, the controls fade away and the cover grows.

@@ -21,7 +21,7 @@ the owner's working preferences. Read it too if it exists.
 | `Core/Models.swift` | Song, Album, Artist, Playlist, SearchResult; lenient decoding; drops `isExternal` items |
 | `Core/AudioEngine.swift`, `AudioSession.swift`, `TrackLoader.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1 |
 | `Playback.swift` | Queue, transport, now-playing info, `MPRemoteCommandCenter`, scrobbling |
-| `Core/MyLibrary.swift` | "Your library": the artists you added, per server, in UserDefaults + iCloud KVS; the Settings scope |
+| `Core/MyLibrary.swift` | "Your library": the whole server minus the artists you hid, per server, in UserDefaults + iCloud KVS |
 | `Core/WeeklyMixes.swift` | Made for You mixes built on the device, saved per ISO week + server + scope |
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
@@ -105,9 +105,11 @@ the owner's working preferences. Read it too if it exists.
    and cross-fade text with `.id(...)` plus an asymmetric transition (out fast, in late).
 8. **Tiles with custom art move their caption down when focused.** tvOS only does that for its
    own images. Shelves leave room above for a lifted tile.
-9. **Your library is the artists added through `MyLibrary`.** By default Library, New Releases,
-   Recently Added, Deep Cuts and Shuffle Library keep to it. Search always covers the whole
-   server.
+9. **Your library is the whole server minus the artists hidden in `MyLibrary`** (Remove from
+   Library). A liked album or song stays in either way. Library, New Releases, Recently Added,
+   Deep Cuts and Shuffle Library keep to it; Search always covers the whole server. The rule is
+   the same on every kind of server. Later, Lidarr requests will tag the requester so other
+   people's requests stay out (only when Lidarr is set up; nothing may need it).
 10. **No backend beyond the music server.** Per-user data lives on the device and in iCloud
     key-value storage.
 11. **Keep new code server-neutral where it's cheap.** A server protocol will sit between the

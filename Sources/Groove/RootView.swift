@@ -76,22 +76,16 @@ struct SettingsView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @Environment(MyLibrary.self) private var library
-    @State private var confirmAddAll = false
-    @State private var adding = false
 
     var body: some View {
         @Bindable var playback = playback
-        @Bindable var library = library
         Form {
                 Section {
-                    Choice("Library Shows", selection: $library.showsEverything,
-                           options: [(false, "Artists You Added"), (true, "Everything on the Server")])
-                    Button(adding ? "Adding…" : "Add Every Artist on the Server Now") { confirmAddAll = true }
-                        .disabled(adding)
+                    LabeledContent("Hidden Artists", value: "\(library.hiddenArtistIds.count)")
                 } header: {
                     Text("Library")
                 } footer: {
-                    Text("\(library.artistIds.count == 1 ? "1 artist" : "\(library.artistIds.count) artists") in your library. Add artists with Add to Library on their page; adding everything now leaves only artists that arrive later to add yourself. Search always covers the whole server.")
+                    Text("Your library is everything on the server except the artists you hide with Remove from Library. Albums and songs you like stay in your library either way. Search always covers the whole server.")
                 }
                 Section {
                     Choice("Between Albums", selection: $playback.crossfadeSeconds,
@@ -110,18 +104,6 @@ struct SettingsView: View {
                 }
             }
             .frame(maxWidth: 1100)
-            .confirmationDialog("Add every artist on the server to your library?", isPresented: $confirmAddAll) {
-                Button("Add All") { Task { await addAll() } }
-            } message: {
-                Text("Artists added to the server later stay out of your library until you add them.")
-            }
-    }
-
-    private func addAll() async {
-        guard let client = account.client else { return }
-        adding = true
-        if let artists = try? await client.artists() { library.add(artists.map(\.id)) }
-        adding = false
     }
 }
 

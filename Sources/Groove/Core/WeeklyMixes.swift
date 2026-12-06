@@ -24,14 +24,14 @@ enum WeeklyMixes {
     }
 
     /// This week's mixes: the saved ones, or new ones on the first visit of the week.
-    /// `library`: the artists Deep Cuts keeps to (nil: the whole server).
-    static func thisWeek(client: SubsonicClient, library: Set<String>?, now: Date = .now) async -> [Mix] {
-        let scope = library.map { "mine:\($0.count)" } ?? "all"
+    /// `hidden`: the artists you hid, whose albums Deep Cuts leaves out unless you liked them.
+    static func thisWeek(client: SubsonicClient, hidden: Set<String>, now: Date = .now) async -> [Mix] {
+        let scope = "hidden:\(hidden.count)"
         let week = weekKey(now) + " " + client.baseURL.absoluteString + " " + scope
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.week == week {
             return saved.mixes
         }
-        let mixes = await make(client: client, library: library)
+        let mixes = await make(client: client, hidden: hidden)
         if !mixes.isEmpty, let data = try? JSONEncoder().encode(Saved(week: week, mixes: mixes)) {
             try? data.write(to: file, options: .atomic)
         }
@@ -43,7 +43,7 @@ enum WeeklyMixes {
         return "\(parts.yearForWeekOfYear ?? 0)-W\(parts.weekOfYear ?? 0)"
     }
 
-    private static func make(client: SubsonicClient, library: Set<String>?) async -> [Mix] {
+    private static func make(client: SubsonicClient, hidden: Set<String>) async -> [Mix] {
         async let frequentList = client.albumList(.frequent, size: 60)
         async let recentList = client.albumList(.recent, size: 60)
         async let randomList = client.albumList(.random, size: 150)
@@ -66,7 +66,7 @@ enum WeeklyMixes {
         let played = Set((frequent + recent).map(\.id))
         let unplayed = random.filter { album in
             (album.playCount ?? 0) == 0 && !played.contains(album.id)
-                && (library.map { album.artistId.map($0.contains) ?? false } ?? true)
+                && MyLibrary.includes(album, hidden: hidden)
         }
 
         async let weekly = songs(from: artistAlbums, client: client)

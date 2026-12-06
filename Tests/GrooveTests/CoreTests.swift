@@ -70,6 +70,16 @@ final class CoreTests: XCTestCase {
         XCTAssertLessThan(first.green, 0.25)
     }
 
+    /// Your library is the whole server minus hidden artists; a liked album stays in either way.
+    func testHiddenArtistsLeaveUnlessLiked() throws {
+        func album(_ json: String) throws -> Album { try JSONDecoder().decode(Album.self, from: Data(json.utf8)) }
+        let hidden: Set<String> = ["a1"]
+        XCTAssertFalse(MyLibrary.includes(try album(#"{"id":"x","artistId":"a1"}"#), hidden: hidden))
+        XCTAssertTrue(MyLibrary.includes(try album(#"{"id":"x","artistId":"a1","starred":"2026-12-05T00:00:00Z"}"#), hidden: hidden))
+        XCTAssertTrue(MyLibrary.includes(try album(#"{"id":"x","artistId":"a2"}"#), hidden: hidden))
+        XCTAssertTrue(MyLibrary.includes(nil, hidden: hidden))
+    }
+
     /// Weekly mixes turn over on Monday: Sunday and Monday are different weeks, Monday to Sunday the same.
     func testMixWeekStartsMonday() throws {
         func day(_ d: Int) -> Date { DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: d, hour: 12).date! }
