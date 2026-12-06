@@ -1,10 +1,12 @@
 import XCTest
 @testable import Groove
 
-/// A server that only answers search, with fixed songs.
-private struct FakeServer: MusicServer {
+/// A server that only answers search, with fixed songs, and streams from fixed files.
+struct FakeServer: MusicServer {
     let key: String
-    let found: [Song]
+    var found: [Song] = []
+    /// What each song id streams from.
+    var streams: [String: URL] = [:]
     func search(_ query: String, artists: Int, albums: Int, songs: Int) async throws -> SearchResult {
         var result = SearchResult(); result.song = found; return result
     }
@@ -28,7 +30,7 @@ private struct FakeServer: MusicServer {
     func createPlaylist(name: String, songIds: [String]) async throws {}
     func updatePlaylist(_ id: String, songIdsToAdd: [String], songIndexesToRemove: [Int]) async throws {}
     func deletePlaylist(_ id: String) async throws {}
-    func streamURL(for song: Song) -> URL { URL(fileURLWithPath: "/") }
+    func streamURL(for song: Song) -> URL { streams[song.id] ?? URL(fileURLWithPath: "/") }
     func coverURL(_ coverId: String, size: Int) -> URL { URL(fileURLWithPath: "/") }
     func scrobble(_ songId: String, submission: Bool, at time: Date) async throws {}
     func lyrics(for song: Song, profile: ServerProfile?) async throws -> Lyrics? { nil }

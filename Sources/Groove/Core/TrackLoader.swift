@@ -8,13 +8,14 @@ actor TrackLoader {
     static let shared = TrackLoader()
 
     private let folder: URL
-    private let limitBytes: Int64 = 2 * 1024 * 1024 * 1024
+    private let limitBytes: Int64
     private var loading: [String: Task<URL, Error>] = [:]
 
-    init() {
-        folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    init(folder: URL? = nil, limitBytes: Int64 = 2 * 1024 * 1024 * 1024) {
+        self.folder = folder ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("tracks", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        self.limitBytes = limitBytes
+        try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
     }
 
     /// The local copy when it is already here.
@@ -35,7 +36,14 @@ actor TrackLoader {
         let task = Task { () throws -> URL in
             let (temporary, response) = try await URLSession.shared.download(from: source)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                try? FileManager.default.removeItem(at: temporary)
                 throw SubsonicError.badResponse("The server answered \(http.statusCode) for “\(song.title)”.")
+            }
+            // A Subsonic server reports a failure (the song is gone, no FLAC transcoder) as words
+            // with status 200. Kept, they would be the song's "file" from then on.
+            if let type = response.mimeType?.lowercased(), type.hasPrefix("text/") || type.contains("json") || type.contains("xml") {
+                try? FileManager.default.removeItem(at: temporary)
+                throw SubsonicError.badResponse("The server sent no audio for “\(song.title)”.")
             }
             try? FileManager.default.removeItem(at: url)
             try FileManager.default.moveItem(at: temporary, to: url)
@@ -48,8 +56,12 @@ actor TrackLoader {
         return file
     }
 
+    /// Forgets a file the decoder couldn't read, so the next try downloads it afresh.
+    func discard(_ song: Song) { try? FileManager.default.removeItem(at: path(for: song)) }
+
     /// Drops the least recently used files until the folder is under the limit.
-    private func evict(keeping keep: Set<String>) {
+    private func evict(keeping ids: Set<String>) {
+        let keep = Set(ids.map(Self.name))
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
         let entries = files.compactMap { url -> (URL, Date, Int64)? in
@@ -66,8 +78,12 @@ actor TrackLoader {
 
     /// Caches/tracks/<song id>.<extension>; the extension tells the decoder what the file is.
     private func path(for song: Song) -> URL {
-        let safeId = song.id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
         let ext = appleDecodes(song) ? (song.suffix?.lowercased() ?? "audio") : "flac"
-        return folder.appendingPathComponent(String(safeId)).appendingPathExtension(ext)
+        return folder.appendingPathComponent(Self.name(song.id)).appendingPathExtension(ext)
+    }
+
+    /// A song id as a file name: ids of other servers and of several copies carry "~" and "|".
+    private static func name(_ id: String) -> String {
+        String(id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
     }
 }
