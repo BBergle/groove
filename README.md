@@ -28,7 +28,7 @@ Apple TV today; iPhone, iPad and Mac versions are planned. Works with
 - **Home:** your pins (any song, album, artist or playlist, from its long-press menu), Made for You mixes built on the device from your listening and refreshed every
   Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), New Releases from your artists,
   Recently Played, Recently Added and Most Played.
-- **Library:** Liked Songs, Liked Albums, every song (with Shuffle), albums, artists and
+- **Library:** Liked Songs, Liked Albums, every song A to Z (with Shuffle), albums, artists and
   playlists (one list, each marked with its server). Your library is everything on your servers
   except the artists you hide with Remove from Library; albums and songs you like stay in either
   way. Search covers everything, best match first, with Recently Searched.
@@ -37,11 +37,17 @@ Apple TV today; iPhone, iPad and Mac versions are planned. Works with
 - **Now Playing:** its own button beside the tab bar; the cover's colors drift behind; time-synced
   lyrics (from the server, Plex included, then LRCLIB), Up Next, Shuffle and Repeat, and an
   **Audio details** panel showing the server, the file, what Groove plays and what the Apple TV
-  sends over HDMI. The title opens the album and the artist their page. Left alone, the
-  controls fade away and the cover grows.
-- **Siri Remote:** click left/right on the timeline for the previous/next song, hold to skip
-  10 seconds at a time, slide your thumb to scrub (a jump into a long song lands at once);
-  play/pause anywhere; Control Center and the system Now Playing.
+  sends over HDMI. The title opens the album and the artist their page, and Menu there
+  comes back to Now Playing. Left alone, the controls fade away and the cover grows. When a song
+  can't play or is still downloading, a line under the artist says why.
+- **Siri Remote:** click left/right on the timeline (or anywhere, once the controls have faded)
+  for the previous/next song, hold to skip 10 seconds at a time, slide your thumb to scrub (a
+  jump into a long song lands at once); play/pause anywhere; Control Center and the system Now
+  Playing.
+- **Settings:** your servers (add, hide, sign out, which copy of a duplicate plays), gapless or
+  crossfade between albums, how many songs to download ahead, lyrics from LRCLIB on or off, and
+  the cache: 1 to 10 GB for songs and covers, what each uses, Clear Cache. Songs you liked or
+  pinned are the last the cache lets go.
 - Likes for songs and albums, playlists (create, add, remove), long-press menus (Play Next,
   Play Later, Like, Add to Playlist, Go to Album/Artist), Start Station, and
   scrobbling to the server (and on to Last.fm/ListenBrainz if the server is set up for it).

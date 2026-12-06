@@ -23,18 +23,19 @@ the owner's working preferences. Read it too if it exists.
 | `Core/MergedServer.swift` | All signed-in servers as one: joins lists, merges copies (ids `tag~id`, several copies `a|b`, the copy to play first), likes and plays go to every copy |
 | `Account.swift` | The server list (Keychain), hidden servers, preferred copy; moves an old single sign-in into the list |
 | `Core/Models.swift` | Song, Album, Artist, Playlist, SearchResult; lenient decoding; drops `isExternal` items |
-| `Core/AudioEngine.swift`, `AudioSession.swift`, `TrackLoader.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1 |
+| `Core/AudioEngine.swift`, `AudioSession.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1; reads a file that is still downloading (invariant #15) |
+| `Core/TrackLoader.swift` | The song cache: downloads written in place (a `.part` file beside one until it is whole), `playable` for a FLAC or AIFF still arriving, the length fix for transcoded FLAC, the cache size (`CacheSize`), eviction (liked and pinned go last: `Favorites`, set by `GrooveApp`) |
 | `Playback.swift` | Queue, transport, now-playing info, `MPRemoteCommandCenter`, scrobbling |
 | `Core/MyLibrary.swift` | "Your library": everything on your servers minus the artists you hid (every copy of them), and your pins; keyed by the library's first server, in UserDefaults + iCloud KVS |
 | `Pins.swift` | `Pin` (song, album, artist, playlist), the Pin/Unpin menu item, the Pinned tiles on Home |
 | `Core/WeeklyMixes.swift` | Made for You mixes built on the device, saved per ISO week + server + scope |
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
-| `RootView.swift` | Tabs, tab-reselect (pop to top), the Now Playing cover and button; opens an album/artist from Now Playing; draws Search once at launch (under black) so its first visit is instant |
+| `RootView.swift` | Tabs, tab-reselect (pop to top), the Now Playing cover and button; opens an album/artist from Now Playing and comes back to it on Menu; draws Search once at launch (under black) so its first visit is instant |
 | `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library, Playback, Cache (size, space used, Clear Cache); every choice opens a page of options |
 | `NowPlayingView.swift` | Now Playing: idle mode, the remote watcher, the lava-lamp `Background` |
 | `NowPlayingButton.swift` | The Now Playing circle left of the tab bar (cover + bars; widens on focus); follows the system tab bar's frame each frame. Now Playing itself is a full-screen cover. |
-| `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift |
+| `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift; its recognizers also run while Now Playing's controls are hidden |
 | `HomeView.swift`, `MixViews.swift`, `LibraryView.swift`, `AlbumView.swift`, `ArtistView.swift`, `PlaylistViews.swift`, `SearchView.swift`, `TrackList.swift` | Pages |
 | `AlbumCard.swift` | `Tile`, `Shelf`, `Layout`, `Route`; `RowButtonStyle.swift` is the list row platter |
 | `DebugHooks.swift` | `GROOVE_TEST_*` launch variables, debug builds only |
