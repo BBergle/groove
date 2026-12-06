@@ -27,7 +27,7 @@ private struct ServersSettings: View {
     var body: some View {
         @Bindable var account = account
         SettingsPage("Servers") {
-            SettingsGroup(footer: "Groove joins your servers into one library. A hidden server's music stays out of Groove until you show it again.") {
+            SettingsGroup(footer: "All connected servers appear together in one library. Hiding a server removes its music from your library without signing out.") {
                 ForEach(account.allServers) { server in
                     PageLink(server.name, detail: server.detail + (server.kind == .subsonic && account.isOcto ? " · Octo" : ""),
                              value: account.refused.contains(server.key) ? "Sign-In Refused" : account.isHidden(server) ? "Hidden" : nil) { ServerPage(server: server) }
@@ -36,7 +36,7 @@ private struct ServersSettings: View {
                     .buttonStyle(RowButtonStyle(selected: true))
             }
             if account.allServers.count > 1 {
-                SettingsGroup(footer: "When a song is on more than one server, Groove plays this copy. Best Quality picks lossless first, then the higher bit rate, then a server on your home network. Likes always go to every copy.") {
+                SettingsGroup(footer: "Choose which server plays when a song exists on multiple servers. Best Quality prefers lossless audio, then higher resolution or bitrate, then local servers. Likes sync to all copies.") {
                     Choice("Play Duplicates From", selection: $account.preferred,
                            options: [(nil, "Best Quality")] + account.allServers.map { ($0.key, $0.name) })
                 }
@@ -65,8 +65,8 @@ private struct ServerPage: View {
                 if !server.user.isEmpty { InfoRow(title: "Signed In As", value: server.user) }
             }
             let refused = account.refused.contains(server.key)
-            SettingsGroup(footer: refused ? "This server refused the saved sign-in, so its music is out of Groove for now. Groove tries again each time it opens; if the password changed, add the server again."
-                          : hidden ? "Its music is out of Groove until you show it again." : "Hiding keeps you signed in; its music leaves Groove until you show it again.") {
+            SettingsGroup(footer: refused ? "Sign-in was rejected, so this server's music is currently hidden. Groove retries on launch. If your password changed, add the server again."
+                          : hidden ? "This server is hidden from your library." : "Hiding removes this server's music from your library without signing you out.") {
                 Button(hidden ? "Show in Library" : "Hide from Library") { account.setHidden(server, !hidden) }
                     .buttonStyle(RowButtonStyle(selected: true))
                     .disabled(!hidden && account.shownServers.count < 2)
@@ -77,7 +77,7 @@ private struct ServerPage: View {
         .confirmationDialog("Sign out of \(server.name)?", isPresented: $confirmSignOut) {
             Button("Sign Out", role: .destructive) { account.signOut(server); dismiss() }
         } message: {
-            Text("Your library choices and pins stay on this Apple TV.")
+            Text("Your hidden artists and pinned items won't be deleted.")
         }
     }
 }
@@ -87,7 +87,7 @@ private struct LibrarySettings: View {
 
     var body: some View {
         SettingsPage("Library") {
-            SettingsGroup(footer: "Your library is everything on your servers except the artists you hide with Remove from Library. Albums and songs you like stay in your library either way. Search always covers everything.") {
+            SettingsGroup(footer: "Includes all music from your servers except artists you've removed from your library. Liked songs and albums always remain visible, and Search includes everything.") {
                 InfoRow(title: "Hidden Artists", value: "\(library.hiddenArtistIds.count)")
             }
         }
@@ -101,13 +101,13 @@ private struct PlaybackSettings: View {
     var body: some View {
         @Bindable var playback = playback
         SettingsPage("Playback") {
-            SettingsGroup(footer: "Songs from the same album always play gaplessly. A FLAC starts playing while it downloads; Download Ahead readies more of what's coming, for a slow or busy network.") {
+            SettingsGroup(footer: "Songs on the same album always play gaplessly. FLAC and AIFF files start playing while downloading; Download Ahead preloads upcoming songs to prevent pauses on slower networks.") {
                 Choice("Between Albums", selection: $playback.crossfadeSeconds,
                        options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
                 Choice("Download Ahead", selection: $playback.downloadAhead,
                        options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
             }
-            SettingsGroup(footer: "For a song your server has no lyrics for, Groove asks lrclib.net, a free lyrics library, sending the song's artist, title, album and length. Nothing else about what you play leaves your servers.") {
+            SettingsGroup(footer: "When your server doesn't have lyrics for a song, Groove looks them up on lrclib.net using its title, artist, album, and duration. No other listening data is sent.") {
                 Choice("Lyrics from LRCLIB", selection: $lyricsOff, options: [(false, "On"), (true, "Off")])
             }
         }
@@ -124,12 +124,12 @@ private struct CacheSettings: View {
 
     var body: some View {
         SettingsPage("Cache") {
-            SettingsGroup(footer: "Groove keeps the songs you play and their covers on this Apple TV, so they start at once the next time. When the cache is full, the songs played longest ago make room, and what you liked or pinned goes last of all. tvOS may also clear it when the Apple TV runs short of space.") {
+            SettingsGroup(footer: "Played songs and cover art are cached on this Apple TV for instant playback. When the cache fills up, the least recently played songs are removed first, while liked and pinned items are kept longest. tvOS may also clear cached files when storage is low.") {
                 Choice("Cache Size", selection: $gigabytes, options: CacheSize.choices.map { ($0, "\($0) GB") })
                 InfoRow(title: "Songs", value: songs.map(Self.size) ?? "")
                 InfoRow(title: "Cover Art", value: covers.map(Self.size) ?? "")
             }
-            SettingsGroup(footer: "The song playing and the next ones stay.") {
+            SettingsGroup(footer: "The currently playing song and upcoming preloaded songs are kept.") {
                 Button("Clear Cache") {
                     Task {
                         await TrackLoader.shared.clear(keeping: playback.keepIds)

@@ -1,12 +1,8 @@
 # Groove
 
-An Apple-native music player for self-hosted music servers. It looks and feels like Apple Music,
-plays your own library bit for bit, and talks to your server directly: no account, no cloud, no
-backend of its own.
+An Apple-native music player for self-hosted music servers. Built to look and feel like Apple Music, Groove plays your library bit-perfect and connects directly to your servers—no account, cloud service, or middleman required.
 
-Apple TV today; iPhone, iPad and Mac versions are planned. Works with
-[Navidrome](https://www.navidrome.org/) and other Subsonic/OpenSubsonic servers and with
-[Plex](https://www.plex.tv/), any number of them at once, joined into one library. MIT licensed.
+Available for Apple TV today, with iPhone, iPad, and Mac apps planned. Connects to [Navidrome](https://www.navidrome.org/) (and other Subsonic/OpenSubsonic servers) as well as [Plex](https://www.plex.tv/), combining any number of servers into a single unified library. Licensed under the MIT License.
 
 ![Now Playing with time-synced lyrics](docs/screenshots/now-playing-lyrics.jpg)
 
@@ -15,107 +11,57 @@ Apple TV today; iPhone, iPad and Mac versions are planned. Works with
 | ![Home](docs/screenshots/home.jpg) | ![Album](docs/screenshots/album.jpg) |
 | ![Library](docs/screenshots/library.jpg) | ![Audio details](docs/screenshots/audio-details.jpg) |
 
-![Now Playing when the remote is put down](docs/screenshots/now-playing.jpg)
+![Now Playing with controls hidden](docs/screenshots/now-playing.jpg)
 
-## What it does
+## Features
 
-- **Your servers, one library:** sign in to Navidrome (address, username, password) and Plex (a
-  code at plex.tv/link, so no password is typed on the TV), as many as you like. An album, artist
-  or song on more than one server shows once and plays from the best copy: lossless first, then
-  bit depth and sample rate (or bit rate), then a server on your home network; or always from
-  the server you choose. Likes go to every copy. A server can be hidden without signing out,
-  and the Library can show all servers or one.
-- **Home:** your pins (any song, album, artist or playlist, from its long-press menu), Made for You mixes built on the device from your listening and refreshed every
-  Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), New Releases from your artists,
-  Recently Played, Recently Added and Most Played.
-- **Library:** Liked Songs, Liked Albums, every song A to Z (with Shuffle), albums, artists and
-  playlists (one list, each marked with its server). Your library is everything on your servers
-  except the artists you hide with Remove from Library; albums and songs you like stay in either
-  way. Search covers everything, best match first, with Recently Searched.
-- **Albums and artists:** the cover's colors behind the page, Play and Shuffle, release badges;
-  artists filter by Albums, Singles & EPs and Compilations and sort by date, name or plays.
-- **Now Playing:** its own button beside the tab bar; the cover's colors drift behind; time-synced
-  lyrics (from the server, Plex included, then LRCLIB), Up Next, Shuffle and Repeat, and an
-  **Audio details** panel showing the server, the file, what Groove plays and what the Apple TV
-  sends over HDMI. The title opens the album and the artist their page, and Menu there
-  comes back to Now Playing. Left alone, the controls fade away and the cover grows. When a song
-  can't play or is still downloading, a line under the artist says why.
-- **Siri Remote:** click left/right on the timeline (or anywhere, once the controls have faded)
-  for the previous/next song, hold to skip 10 seconds at a time, slide your thumb to scrub (a
-  jump into a long song lands at once); play/pause anywhere; Control Center and the system Now
-  Playing.
-- **Settings:** your servers (add, hide, sign out, which copy of a duplicate plays), gapless or
-  crossfade between albums, how many songs to download ahead, lyrics from LRCLIB on or off, and
-  the cache: 1 to 10 GB for songs and covers, what each uses, Clear Cache. Songs you liked or
-  pinned are the last the cache lets go.
-- Likes for songs and albums, playlists (create, add, remove), long-press menus (Play Next,
-  Play Later, Like, Add to Playlist, Go to Album/Artist), Start Station, and
-  scrobbling to the server (and on to Last.fm/ListenBrainz if the server is set up for it).
+- **Unified multi-server library:** Connect as many Navidrome/Subsonic servers (URL, username, password) and Plex libraries (code-based sign-in via `plex.tv/link`, with no password entry on the TV) as you want. Duplicate artists, albums, and tracks merge into a single entry and automatically play from the highest-quality source—lossless first, then higher resolution or bitrate, then local servers—or from a preferred server you choose. Likes sync to every copy. Servers can be hidden without signing out, and Library can show all servers or filter to a single one.
+- **Home:** Pinned items (pin any song, album, artist, or playlist from its long-press menu), on-device **Made for You** mixes generated from your listening history and refreshed every Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), plus New Releases from your artists, Recently Played, Recently Added, and Most Played.
+- **Library & Search:** Browse Liked Songs, Liked Albums, Songs (A–Z with Shuffle), Albums, Artists, and Playlists (combined into one list, labeled by server). Your library includes everything across your servers except artists hidden with Remove from Library—liked songs and albums always remain visible. Search covers everything across all servers, ranked by relevance, with Recently Searched history.
+- **Album & Artist pages:** Artwork-tinted backgrounds, Play and Shuffle controls, and quality/release badges. Artist pages filter by Albums, Singles & EPs, and Compilations, and sort by release date, name, or play count.
+- **Now Playing:** Accessible from its dedicated button beside the tab bar, with a drifting artwork-color background, time-synced lyrics (from your server, including Plex, with optional LRCLIB fallback), Up Next queue, Shuffle and Repeat, and an **Audio Details** panel showing the active server, source file format, playback pipeline, and HDMI output. Clicking the track title or artist opens that album or artist page, and pressing Menu returns straight to Now Playing. When idle, controls fade out and the cover art expands. Inline status messages below the artist explain buffering delays or playback errors.
+- **Siri Remote & tvOS integration:** Click left/right on the timeline (or anywhere while controls are hidden) for previous/next track, press and hold to skip in 10-second increments, and swipe to scrub with instant seeking even in long files. Play/Pause works throughout the app, alongside Control Center and system Now Playing support.
+- **Settings:** Manage servers (add, hide, sign out, duplicate playback preference), switch between gapless playback and crossfade between albums, configure download-ahead depth, toggle LRCLIB lyrics, and manage the on-device cache (1–10 GB shared limit for audio and artwork, usage breakdown, and Clear Cache, with liked and pinned items evicted last).
+- **Library actions & scrobbling:** Like songs and albums, create and edit playlists (add and remove tracks), use long-press menus (Play Next, Play Later, Like, Add to Playlist, Go to Album/Artist, Pin/Unpin), Start Station, and scrobble plays back to your server (forwarding to Last.fm or ListenBrainz when configured server-side).
 
-## Sound path
+## Audio Engine
 
-Groove's engine (`Sources/Groove/Core/AudioEngine.swift`) is built on AVAudioEngine:
+Groove's playback engine (`Sources/Groove/Core/AudioEngine.swift`) is built directly on `AVAudioEngine`:
 
-- Every codec the Apple TV decodes plays as stored: FLAC, ALAC, AAC, MP3, WAV, AIFF, CAF
-  (Opus in CAF), Dolby AC-3/E-AC-3. Anything else (Ogg Vorbis/Opus, WavPack, APE, DSD, WMA) is
-  decoded on the server to lossless FLAC, which needs a transcoding named `flac` in Navidrome
-  (Settings → Transcodings, e.g. `ffmpeg -i %s -ss %t -map 0:a:0 -v 0 -c:a flac -f flac -`).
-  From Plex, songs stream as the stored file; codecs the Apple TV can't decode don't play from
-  Plex yet.
-- Tracks are decoded in half-second chunks and scheduled back to back, so tracks of the same
-  format join sample-exactly (gapless). A change of sample rate or channel count between tracks
-  restarts the output: a short gap at that join only, unless crossfade is on.
-- Songs are downloaded to a cache on the device (Settings → Cache: 1 to 10 GB for songs and
-  covers together, the space used, and Clear Cache). A FLAC or AIFF starts
-  playing while the rest of it downloads, so a 300 MB hi-res track starts at once; other formats
-  are downloaded whole first (half an MP3, AAC, ALAC or WAV file can't be read exactly). Download Ahead (Settings → Playback: 1, 3, 5 or 10 songs) readies
-  what's coming.
-- Crossfade (Settings → Playback: 3/6/9/12 s) blends songs of different albums on a second
-  player, with equal-power fades applied to the samples and the incoming track started on the
-  exact frame. Songs of the same album always join gaplessly.
-- Groove asks tvOS for each track's own sample rate and channel count. When the hardware runs at
-  another rate (Apple TV HDMI usually stays at 48 kHz), Groove converts with Apple's mastering-
-  quality converter (measured residual about -145 dB) instead of the engine's implicit one.
-- Multichannel files stay multichannel. 5.1 FLAC labeled with rear surrounds is relabeled to
-  standard surrounds, because the mixer otherwise drops those channels on a 5.1 receiver.
+- **Native codec playback:** Every format tvOS decodes natively plays directly from the original file: FLAC, ALAC, AAC, MP3, WAV, AIFF, CAF (Opus in CAF), and Dolby AC-3/E-AC-3. Other formats (Ogg Vorbis/Opus, WavPack, APE, DSD, WMA) are transcoded server-side to lossless FLAC on Navidrome when a transcoding profile named `flac` is configured (Settings → Transcodings, e.g., `ffmpeg -i %s -ss %t -map 0:a:0 -v 0 -c:a flac -f flac -`). Plex streams original files directly; server-side transcoding for unsupported Plex codecs is not yet implemented.
+- **Gapless playback:** Tracks are decoded in 0.5-second buffers and scheduled back-to-back for sample-accurate transitions whenever adjacent tracks share the same format. Changes in sample rate or channel count reinitialize output with a brief pause only at that boundary (unless crossfade is enabled).
+- **Caching & progressive streaming:** Played tracks and artwork are cached on-device (Settings → Cache: 1–10 GB shared limit, per-type usage, and Clear Cache). FLAC and AIFF tracks begin playing immediately while still downloading—so even 300 MB hi-res files start without waiting—while other formats download completely first to ensure accurate framing and seeking. **Download Ahead** (Settings → Playback: 1, 3, 5, or 10 tracks) preloads upcoming tracks.
+- **Crossfade:** Optional crossfade between different albums (Settings → Playback: 3, 6, 9, or 12 seconds) runs on a second playback deck with equal-power fades and frame-accurate alignment. Tracks on the same album always play gaplessly.
+- **High-precision resampling:** Groove requests each track's native sample rate and channel count from tvOS. When the output hardware operates at a different rate (Apple TV HDMI typically runs at 48 kHz), Groove resamples using Apple's mastering-quality converter (measured residual around −145 dB) instead of relying on implicit engine resampling.
+- **Multichannel support:** Multichannel files stay multichannel. 5.1 FLAC files tagged with rear surrounds are remapped to standard surrounds so the audio mixer does not drop those channels on a 5.1 receiver.
 
-Recommended Apple TV settings for music (Settings → Video and Audio): Audio Format **Auto**
-(not Dolby Digital 5.1, which re-encodes lossily; not Stereo Only), Audio Mode **Auto** (not
-16-bit), Reduce Loud Sounds **off**, Continuous Audio Connection **off** (otherwise PCM is carried
-inside Dolby MAT and the receiver shows Atmos).
+### Recommended Apple TV Audio Settings
+
+Under **Settings → Video and Audio** on Apple TV:
+
+- **Audio Format:** Auto (avoid Dolby Digital 5.1, which re-encodes lossily, and Stereo Only)
+- **Audio Mode:** Auto (avoid 16-bit)
+- **Reduce Loud Sounds:** Off
+- **Continuous Audio Connection:** Off (prevents PCM from being wrapped in Dolby MAT and displayed as Atmos on receivers)
 
 ## Privacy
 
-Groove talks to your servers and to nothing else, with one exception you can switch off: for a
-song your server has no lyrics for, it asks [LRCLIB](https://lrclib.net), sending that song's
-artist, title, album and length (Settings → Playback → Lyrics from LRCLIB). Signing in to Plex
-goes through plex.tv, as Plex requires. Your library choices and pins sync through your own
-iCloud.
+Groove talks directly to your servers and sends nothing elsewhere, with one optional exception: when your server does not have lyrics for a song, Groove can query [LRCLIB](https://lrclib.net) using only the track's title, artist, album, and duration (configurable in Settings → Playback → Lyrics from LRCLIB). Plex authentication goes through `plex.tv`, as required by Plex. Hidden artists and pinned items sync privately through your own iCloud account.
 
-## Build and run
+## Build and Run
 
-Needs Xcode with the tvOS SDK and `brew install xcodegen`.
+Requires Xcode with the tvOS SDK and XcodeGen (`brew install xcodegen`).
 
-- `scripts/check.sh` builds and runs the unit tests (token signing, LRC parsing, cover colors,
-  weekly mix timing, joining servers and picking the copy to play, the background never
-  folding, and the engine's decoding: gapless joins, conversion quality, 5.1 relabeling).
-- `scripts/tv.sh sim` builds and launches in the Apple TV simulator; `scripts/sim-signin.sh`
-  signs the simulator in (the tvOS keyboard can't paste).
-- `scripts/tv.sh device <id>` builds signed with the Apple team id in `team.local` (gitignored),
-  installs and launches on a paired Apple TV (`xcrun devicectl list devices` shows the id).
-  Pair once: on the TV, Settings → Remotes and Devices → Remote App and Devices; on the Mac,
-  Xcode → Open Developer Tool → Device Hub → + → Pair Nearby Device.
+- `scripts/check.sh` — builds the app and runs the unit test suite (token signing, LRC parsing, artwork color extraction, weekly mix scheduling, multi-server merging and quality selection, background mesh stability, and audio engine tests for gapless transitions, resampling quality, and 5.1 channel mapping).
+- `scripts/tv.sh sim` — builds and launches Groove in the Apple TV Simulator; `scripts/sim-signin.sh` handles simulator sign-in (the tvOS keyboard does not support paste).
+- `scripts/tv.sh device <id>` — builds a Release binary signed with the Apple Team ID in `team.local` (gitignored), installs, and launches on a paired Apple TV (run `xcrun devicectl list devices` to find the device ID). To pair once: on Apple TV go to **Settings → Remotes and Devices → Remote App and Devices**; on your Mac open **Xcode → Open Developer Tool → Device Hub → `+` → Pair Nearby Device**.
 
-Debug builds also read `GROOVE_TEST_*` launch variables for scripted simulator runs (see
-`Sources/Groove/DebugHooks.swift`), and `scripts/drive.sh` presses the Siri Remote in the
-simulator and saves screenshots along the way (it made the ones above).
+Debug builds also support `GROOVE_TEST_*` launch environment variables for scripted simulator runs (see `Sources/Groove/DebugHooks.swift`). `scripts/drive.sh` automates Siri Remote input in the simulator and captures screenshots (used to produce the screenshots above).
 
 ## Roadmap
 
-1. iPhone, iPad and Mac versions sharing the same core.
-2. Requests: ask for an artist or album from the app (Lidarr first); what you request joins your
-   library.
-3. Discovery mixes tailored to you, made on the device, and a shuffle that reaches past your
-   library.
-4. Plex transcoding for codecs the Apple TV can't decode.
-5. ReplayGain (optional; off keeps the path bit-for-bit).
+1. iPhone, iPad, and Mac apps sharing the same core engine.
+2. Media requests directly from the app (starting with Lidarr), automatically adding requested artists to your library.
+3. Personalized on-device discovery mixes and an extended shuffle mode that reaches beyond your library.
+4. Plex transcoding support for codecs the Apple TV cannot decode natively.
+5. Optional ReplayGain support (off by default to keep the audio path bit-perfect).
