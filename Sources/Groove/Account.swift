@@ -74,7 +74,8 @@ final class Account {
         guard !all.isEmpty else { return nil }
         let members = all.compactMap { server in
             server.client.map { MergedServer.Member(tag: server.tag, name: server.name, client: $0, profile: profiles[server.key],
-                                                    hidden: hidden.contains(server.key) || (only != nil && only != server.key)) }
+                                                    hidden: hidden.contains(server.key) || (only != nil && only != server.key),
+                                                    local: MergedServer.isLocal(server.plex?.url ?? Account.parse(server.address))) }
         }
         return MergedServer(members: members, preferred: preferred)
     }

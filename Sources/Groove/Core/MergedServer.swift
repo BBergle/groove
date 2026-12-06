@@ -15,6 +15,8 @@ struct MergedServer: MusicServer {
         var profile: ServerProfile?
         /// Hidden members still play what's queued and open pinned pages, but list nothing.
         var hidden: Bool
+        /// Reached on the home network, so it wins between copies of the same quality.
+        var local = false
     }
 
     let members: [Member]
@@ -319,20 +321,37 @@ struct MergedServer: MusicServer {
     static func key(of album: Album) -> String { norm(album.artist) + "|" + norm(album.name) }
     static func key(of song: Song) -> String { norm(song.album ?? "") + "|" + norm(song.title) + "|\(song.discNumber ?? 1)" }
 
-    /// Lossless first, then the higher bit rate (it follows bit depth and sample rate).
-    static func quality(_ song: Song) -> (Int, Int) {
-        let lossless = ["flac", "alac", "wav", "wave", "aif", "aiff", "aifc"].contains(song.suffix?.lowercased() ?? "")
-        return (lossless ? 1 : 0, song.bitRate ?? 0)
+    /// Whether copy `a` beats copy `b`: lossless first, then the higher bit rate (it follows bit
+    /// depth and sample rate; within 5% counts as the same, as servers measure the same file a
+    /// little differently), then the server on the home network, then the first server.
+    static func better(_ a: Song, local aLocal: Bool, than b: Song, local bLocal: Bool) -> Bool {
+        let lossless = { (s: Song) in ["flac", "alac", "wav", "wave", "aif", "aiff", "aifc"].contains(s.suffix?.lowercased() ?? "") }
+        if lossless(a) != lossless(b) { return lossless(a) }
+        let (x, y) = (Double(a.bitRate ?? 0), Double(b.bitRate ?? 0))
+        if abs(x - y) > 0.05 * max(x, y) { return x > y }
+        return aLocal && !bLocal
+    }
+
+    /// A private address (or a Plex address that names one): this network, not the internet or Plex's relay.
+    nonisolated static func isLocal(_ url: URL?) -> Bool {
+        guard var host = url?.host()?.lowercased() else { return false }
+        if host.hasSuffix(".plex.direct"), let first = host.split(separator: ".").first {
+            host = first.replacingOccurrences(of: "-", with: ".")  // 192-168-0-10.<id>.plex.direct
+        }
+        if host == "localhost" || host.hasSuffix(".local") { return true }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return host.hasPrefix("fe80:") || host.hasPrefix("fd") || host.hasPrefix("fc") }
+        return parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168)
+            || (parts[0] == 172 && (16...31).contains(parts[1])) || (parts[0] == 169 && parts[1] == 254)
     }
 
     /// One song for each set of copies, the copy to play first in its id.
     private func mergeSongs(_ lists: [[Song]]) -> [Song] {
         group(lists.flatMap(\.self), by: Self.key(of:)).map { copies in
             let best = preferred.flatMap { key in copies.first { route(of: $0)?.client.key == key } }
-                ?? copies.enumerated().max { a, b in
-                    let (x, y) = (Self.quality(a.element), Self.quality(b.element))
-                    return (x.0, x.1, -a.offset) < (y.0, y.1, -b.offset)  // ties: the first server
-                }!.element
+                ?? copies.dropFirst().reduce(copies[0]) { best, copy in
+                    Self.better(copy, local: route(of: copy)?.local ?? false, than: best, local: route(of: best)?.local ?? false) ? copy : best
+                }
             var song = best
             song.id = ([best] + copies.filter { $0.id != best.id }).map(\.id).joined(separator: "|")
             if copies.contains(where: \.isStarred) { song.starred = song.starred ?? "yes" }

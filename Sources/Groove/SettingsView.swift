@@ -34,7 +34,7 @@ private struct ServersSettings: View {
                     .buttonStyle(RowButtonStyle(selected: true))
             }
             if account.allServers.count > 1 {
-                SettingsGroup(footer: "When a song is on more than one server, Groove plays this copy. Best Quality picks lossless first, then the higher bit rate. Likes always go to every copy.") {
+                SettingsGroup(footer: "When a song is on more than one server, Groove plays this copy. Best Quality picks lossless first, then the higher bit rate, then a server on your home network. Likes always go to every copy.") {
                     Choice("Play Duplicates From", selection: $account.preferred,
                            options: [(nil, "Best Quality")] + account.allServers.map { ($0.key, $0.name) })
                 }

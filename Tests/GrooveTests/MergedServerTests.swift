@@ -57,6 +57,16 @@ final class MergedServerTests: XCTestCase {
         XCTAssertEqual(songs[0].id, "1|b~9")
     }
 
+    func testSameQualityPrefersTheHomeNetwork() throws {
+        let remote = try song("1", "Clap", "flac", 1000), near = try song("2", "Clap", "flac", 990), mp3 = try song("3", "Clap", "mp3", 320)
+        XCTAssertTrue(MergedServer.better(near, local: true, than: remote, local: false))   // same within 5%: local wins
+        XCTAssertFalse(MergedServer.better(remote, local: false, than: near, local: true))
+        XCTAssertFalse(MergedServer.better(mp3, local: true, than: remote, local: false))   // quality first
+        XCTAssertTrue(MergedServer.isLocal(URL(string: "https://192-168-1-10.abc123.plex.direct:32400")))
+        XCTAssertTrue(MergedServer.isLocal(URL(string: "http://192.168.1.10:4533")))
+        XCTAssertFalse(MergedServer.isLocal(URL(string: "https://73-12-4-9.abc123.plex.direct:32400")))
+    }
+
     func testHidingAnArtistHidesEveryCopy() {
         XCTAssertFalse(MyLibrary.includes("b~5", hidden: ["7", "b~5"]))
         XCTAssertFalse(MyLibrary.includes("7|b~5", hidden: ["b~5"]))
