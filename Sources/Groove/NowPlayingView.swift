@@ -162,13 +162,13 @@ struct NowPlayingView: View {
             Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 playMode
-                Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
+                Button { act { toggle(.lyrics) } } label: { icon("quote.bubble", on: panel == .lyrics) }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
                 // The heart sits in the middle, where focus lands coming down from the timeline.
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
-                Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
-                Button { act { toggle(.audio) } } label: { icon("waveform") }
+                Button { act { toggle(.upNext) } } label: { icon("list.bullet", on: panel == .upNext) }
+                Button { act { toggle(.audio) } } label: { icon("waveform", on: panel == .audio) }
             }
             .buttonStyle(IconButtonStyle())
             .font(.title3)
