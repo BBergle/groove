@@ -16,9 +16,6 @@ final class LyricsModel {
     private static var cache: [String: Lyrics?] = [:]
     private static var order: [String] = []
 
-    var hasSynced: Bool { lyrics?.synced == true }
-    var hasAny: Bool { lyrics.map { !$0.isEmpty } ?? false }
-
     func load(_ song: Song?, client: (any MusicServer)?, profile: ServerProfile?) async {
         guard let song, let client else { songId = nil; lyrics = nil; lyricsId = nil; return }
         guard song.id != songId else { return }

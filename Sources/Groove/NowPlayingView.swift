@@ -20,6 +20,17 @@ struct NowPlayingView: View {
     @State private var queuesSeen = 0
     /// Focus is in the plain lyrics: the controls stay up while they are read.
     @State private var readingLyrics = false
+    /// The Lyrics button's choice: only lyrics timed to the song, or any there are.
+    @AppStorage("lyrics.syncedOnly") private var syncedOnly = false
+
+    private enum LyricsChoice: Hashable { case all, synced, off }
+
+    /// The lyrics the panel shows: with Time-Synced Only chosen, none for a song that only has
+    /// its words.
+    private var shownLyrics: Lyrics? {
+        guard let found = lyrics.lyrics, !found.isEmpty, found.synced || !syncedOnly else { return nil }
+        return found
+    }
 
     enum Panel: String { case lyrics, upNext, audio, none }
 
@@ -99,7 +110,7 @@ struct NowPlayingView: View {
 
     private var showsPanel: Bool {
         switch panel {
-        case .lyrics: lyrics.hasAny
+        case .lyrics: shownLyrics != nil
         case .upNext, .audio: true
         case .none: false
         }
@@ -110,10 +121,12 @@ struct NowPlayingView: View {
         switch panel {
         case .lyrics:
             Group {
-                if lyrics.hasSynced, let synced = lyrics.lyrics {
-                    LyricsView(lyrics: synced).id(lyrics.lyricsId)
-                } else if let plain = lyrics.lyrics {
-                    PlainLyricsView(lyrics: plain, reading: $readingLyrics).id(lyrics.lyricsId)
+                if let shown = shownLyrics {
+                    if shown.synced {
+                        LyricsView(lyrics: shown).id(lyrics.lyricsId)
+                    } else {
+                        PlainLyricsView(lyrics: shown, reading: $readingLyrics).id(lyrics.lyricsId)
+                    }
                 }
             }
             .opacity(lyrics.loading ? 0 : 1)
@@ -172,9 +185,7 @@ struct NowPlayingView: View {
             Timeline(focus: $timelineFocused, hidden: idle, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 playMode
-                Button { act { toggle(.lyrics) } } label: { icon("quote.bubble", on: panel == .lyrics) }
-                    .opacity(lyrics.hasAny ? 1 : 0.4)
-                    .accessibilityLabel("Lyrics")
+                lyricsMode
                 // The heart sits in the middle, where focus lands coming down from the timeline.
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
@@ -195,7 +206,7 @@ struct NowPlayingView: View {
 
     /// The same size for every symbol, so the focus circles match.
     /// Shuffle and Repeat in one button: a menu with both. It shows the shuffle mark, or the
-    /// repeat mark when only repeat is on, filled while either is on.
+    /// repeat mark when only repeat is on, with the dot under it while either is on.
     private var playMode: some View {
         return Menu {
             Toggle(isOn: Binding(get: { playback.shuffle }, set: { _ in wake(); playback.toggleShuffle() })) {
@@ -218,12 +229,36 @@ struct NowPlayingView: View {
         .accessibilityLabel("Shuffle and Repeat")
     }
 
+    /// Lyrics in one button, like Shuffle and Repeat: a menu to show every song's lyrics, only
+    /// the ones timed to the song, or none. Dim while the song playing has none to show.
+    private var lyricsMode: some View {
+        Menu {
+            Picker("Lyrics", selection: Binding(get: { panel != .lyrics ? LyricsChoice.off : syncedOnly ? .synced : .all }, set: { choice in
+                wake()
+                if choice != .off { syncedOnly = choice == .synced }
+                withAnimation(.smooth) { panel = choice == .off ? .none : .lyrics }
+            })) {
+                Text("All Lyrics").tag(LyricsChoice.all)
+                Text("Time-Synced Only").tag(LyricsChoice.synced)
+                Text("Lyrics Off").tag(LyricsChoice.off)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            icon("quote.bubble", on: panel == .lyrics)
+        }
+        .opacity(shownLyrics != nil ? 1 : 0.4)
+        .accessibilityLabel("Lyrics")
+    }
+
     private func icon(_ name: String, on: Bool = false) -> some View { toggle(Image(systemName: name), on: on) }
 
-    /// `on`: a switch that is on (shuffle, repeat) sits in a filled circle, plain when off.
+    /// `on`: a switch that is on (shuffle, repeat, an open panel) has a small dot under it. (The
+    /// owner didn't like a filled circle behind it.) The dot takes the symbol's color, so it
+    /// turns dark with it on the focused button's light glass.
     private func toggle(_ symbol: some View, on: Bool) -> some View {
         symbol.frame(width: 44, height: 44)
-            .background { Circle().fill(.white.opacity(on ? 0.28 : 0)).padding(-14) }
+            .overlay(alignment: .bottom) { Circle().frame(width: 7, height: 7).offset(y: 11).opacity(on ? 1 : 0) }
+            .animation(.easeOut(duration: 0.2), value: on)
     }
 
     /// A press while the controls are hidden only brings them back.
