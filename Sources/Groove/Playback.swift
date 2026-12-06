@@ -24,6 +24,9 @@ final class Playback {
 
     private(set) var queue: [QueueEntry] = []
     private(set) var index = 0
+    /// The entry just handed to the engine by a skip or a pick. Until the engine reports it, its
+    /// position is still the old track's, and following that put the old title back for a moment.
+    private var starting: QueueEntry.ID?
     private(set) var isPlaying = false
     /// The track playing is still downloading.
     private(set) var isLoading = false
@@ -178,6 +181,7 @@ final class Playback {
         positionMs = 0
         unshuffled = nil
         again = nil
+        starting = nil
         wantsPlay = false
         isPlaying = false
         isLoading = false
@@ -258,6 +262,7 @@ final class Playback {
                 let url = try await TrackLoader.shared.file(for: entry.song, client: client, keep: keepIds)
                 guard loadToken == token else { return }
                 isLoading = false
+                starting = entry.id
                 engine.start(TrackFile(entry: entry.id, url: url), at: seconds, next: .pending, play: wantsPlay)
                 announce(entry)
                 sendNext()
@@ -355,6 +360,10 @@ final class Playback {
         isPlaying = engine.isPlaying && wantsPlay && !engine.hasEnded
         // After the last track the player's clock runs on over silence: hold the position at the end.
         guard !isLoading, !engine.hasEnded, let position = engine.position() else { return }
+        if let starting {
+            guard position.entry == starting else { return }  // the engine is still on the old track
+            self.starting = nil
+        }
         if position.entry != currentEntry?.id, let at = queue.firstIndex(where: { $0.id == position.entry }) {
             // The engine has carried on into the next track.
             index = at
