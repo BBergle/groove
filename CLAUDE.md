@@ -96,7 +96,8 @@ the owner's working preferences. Read it too if it exists.
 3. **Pausing pauses the AVAudioEngine itself**, not only the player nodes. tvOS decides whether the
    play/pause button means Play or Pause by whether sound is going out.
 4. **Siri Remote facts** (from tests on the device):
-   - The play/pause button arrives as an `MPRemoteCommand`, not `onPlayPauseCommand`.
+   - The play/pause button arrives as an `MPRemoteCommand` while sound goes out. Paused, it goes
+     to the screen as `onPlayPauseCommand`, so every full-screen cover needs its own handler.
    - `onMoveCommand` fires once, on release, for clicks and swipes alike.
    - `onKeyPress` gets no remote arrows.
    - Only Buttons get the center click. A select press never reaches a window gesture recognizer

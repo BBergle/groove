@@ -1,11 +1,15 @@
-import Foundation
 import Observation
+import SwiftUI
 
 /// The lyrics of the song playing: the server's first, then LRCLIB's. Keeps the last 20.
 @MainActor @Observable
 final class LyricsModel {
     private(set) var songId: String?
+    /// The lyrics shown, and whose they are. While the next song's are found, the last ones stay
+    /// (faded, see `loading`) so the layout doesn't jump; then both change in one animated step.
     private(set) var lyrics: Lyrics?
+    private(set) var lyricsId: String?
+    private(set) var loading = false
 
     @ObservationIgnored private var cache: [String: Lyrics?] = [:]
     @ObservationIgnored private var order: [String] = []
@@ -14,14 +18,14 @@ final class LyricsModel {
     var hasAny: Bool { lyrics.map { !$0.isEmpty } ?? false }
 
     func load(_ song: Song?, client: (any MusicServer)?, profile: ServerProfile?) async {
-        guard let song, let client else { songId = nil; lyrics = nil; return }
+        guard let song, let client else { songId = nil; lyrics = nil; lyricsId = nil; return }
         guard song.id != songId else { return }
         songId = song.id
-        lyrics = nil
         let found: Lyrics?
         if let known = cache[song.id] {
             found = known
         } else {
+            withAnimation(.easeOut(duration: 0.2)) { loading = true }
             let fromServer = (try? await client.lyrics(for: song, profile: profile)) ?? nil
             if let fromServer, !fromServer.isEmpty {
                 found = fromServer
@@ -33,6 +37,10 @@ final class LyricsModel {
             if order.count > 20 { cache.removeValue(forKey: order.removeFirst()) }
         }
         guard songId == song.id else { return }  // the song changed while this looked
-        lyrics = found?.trimmingShortPauses()
+        withAnimation(.smooth) {
+            lyrics = found?.trimmingShortPauses()
+            lyricsId = song.id
+            loading = false
+        }
     }
 }

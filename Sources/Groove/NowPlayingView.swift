@@ -59,6 +59,9 @@ struct NowPlayingView: View {
         .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onExitCommand { if idle { wake() } else { dismiss() } }  // Menu wakes first, then goes back
+        // Paused, no sound goes out, so tvOS hands the play/pause button to the screen instead of
+        // the remote commands (invariant #3). A full-screen cover isn't under RootView's handler.
+        .onPlayPauseCommand { playback.toggle() }
         .background { RemoteActivity(swallow: idle, touched: wake, nudged: keepAwake) }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
@@ -103,11 +106,14 @@ struct NowPlayingView: View {
     private var panelView: some View {
         switch panel {
         case .lyrics:
-            if lyrics.hasSynced, let synced = lyrics.lyrics {
-                LyricsView(lyrics: synced).id(lyrics.songId)
-            } else if let plain = lyrics.lyrics {
-                PlainLyricsView(lyrics: plain)
+            Group {
+                if lyrics.hasSynced, let synced = lyrics.lyrics {
+                    LyricsView(lyrics: synced).id(lyrics.lyricsId)
+                } else if let plain = lyrics.lyrics {
+                    PlainLyricsView(lyrics: plain).id(lyrics.lyricsId)
+                }
             }
+            .opacity(lyrics.loading ? 0 : 1)
         case .upNext: UpNextView()
         case .audio: AudioDetailsView()
         case .none: EmptyView()
