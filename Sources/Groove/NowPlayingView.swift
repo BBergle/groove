@@ -156,9 +156,10 @@ struct NowPlayingView: View {
 /// The cover's colors, flowing slowly like a lava lamp: the mesh's middle point roams most of the
 /// screen and the edge midpoints slide most of the way along their edges, each on its own blend of slow waves with
 /// unrelated periods, so the pattern never visibly repeats. Dimmed a touch so white text reads
-/// over it.
-private struct Background: View {
+/// over it (more on pages with lists).
+struct Background: View {
     let colors: [Color]
+    var dim = 0.15
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
@@ -169,7 +170,7 @@ private struct Background: View {
                 [1, Float(0.5 + 0.35 * wave(t, 6))],
                 [0, 1], [Float(0.5 + 0.35 * wave(t, 4)), 1], [1, 1],
             ], colors: palette)
-            .overlay(Color.black.opacity(0.15))
+            .overlay(Color.black.opacity(dim))
         }
     }
 

@@ -8,6 +8,7 @@ struct AlbumView: View {
     let albumId: String
     @State private var album: Album?
     @State private var error: String?
+    @State private var colors = CoverPalette.quiet
     @FocusState private var playFocused: Bool
 
     var body: some View {
@@ -27,15 +28,20 @@ struct AlbumView: View {
                 ProgressView()
             }
         }
+        .background { Background(colors: colors, dim: 0.35).ignoresSafeArea() }
         .task {
             guard album == nil, let client = account.client else { return }
             do { album = try await client.album(albumId) } catch { self.error = error.localizedDescription }
+            guard let cover = album?.coverArt else { return }
+            let found = await CoverPalette.colors(cover, client: client)
+            withAnimation(.easeInOut(duration: 1.2)) { colors = found }
         }
     }
 
     private func header(_ album: Album) -> some View {
         HStack(alignment: .bottom, spacing: 50) {
             CoverImage(coverId: album.coverArt, size: 360)
+                .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
             info(album)
         }
         .focusSection()
@@ -45,18 +51,18 @@ struct AlbumView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(album.name).font(.title2.bold()).lineLimit(2)
             if let artistId = album.artistId {
-                NavigationLink(value: Route.artist(artistId)) {
-                    Label(album.displayArtist ?? album.artist, systemImage: "music.mic")
-                }
+                NavigationLink(value: Route.artist(artistId)) { Text(album.displayArtist ?? album.artist) }
+                    .buttonStyle(TextLinkStyle())
             } else {
-                Text(album.displayArtist ?? album.artist).foregroundStyle(.secondary)
+                Text(album.displayArtist ?? album.artist).font(.title3).foregroundStyle(.secondary)
             }
             Text(details(album)).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 ForEach(qualityBadges(album.song), id: \.self) { badge in
-                    Text(badge).font(.caption2.bold()).padding(.horizontal, 10).padding(.vertical, 4)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary))
-                        .foregroundStyle(.secondary)
+                    Label(badge, systemImage: badge.contains("Lossless") ? "waveform" : "hifispeaker.2.fill")
+                        .font(.caption2.bold()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(.white.opacity(0.1), in: Capsule())
                 }
             }
             HStack(spacing: 24) {
@@ -69,13 +75,42 @@ struct AlbumView: View {
                     Label(actions.isStarred(album) ? "Unlike" : "Like",
                           systemImage: actions.isStarred(album) ? "heart.fill" : "heart").labelStyle(.iconOnly)
                 }
+                Menu { AlbumMenu(album: album) } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
             }
         }
     }
 
     private func details(_ album: Album) -> String {
-        [album.genre, album.year.map(String.init), "\(album.songCount) songs", clock(album.duration)]
+        [album.genre, album.year.map(String.init), album.songCount == 1 ? "1 song" : "\(album.songCount) songs", length(album.duration)]
             .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// 43 min, or 1 hr 12 min.
+    private func length(_ seconds: Int) -> String {
+        let minutes = (seconds + 30) / 60
+        return minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
+    }
+}
+
+/// A link that reads as text, the way Apple Music shows an album's artist: secondary until
+/// focused, then white and lifted a little.
+struct TextLinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Link(configuration: configuration) }
+
+    private struct Link: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .font(.title3)
+                .foregroundStyle(focused ? Color.primary : Color.secondary)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(.white.opacity(focused ? 0.15 : 0), in: Capsule())
+                .padding(.horizontal, -16)  // the text lines up with the title; the focus capsule reaches past it
+                .scaleEffect(focused && !configuration.isPressed ? 1.05 : 1, anchor: .leading)
+                .animation(.easeOut(duration: 0.16), value: focused)
+        }
     }
 }
 
