@@ -29,6 +29,7 @@ struct PlaylistsGrid: View {
                 }
                 .buttonStyle(.borderless)
                 .contextMenu {
+                    PinButton(pin: Pin(playlist))
                     if !playlist.readonly {
                         Button("Delete Playlist", systemImage: "trash", role: .destructive) { deleting = playlist }
                     }

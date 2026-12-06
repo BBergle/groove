@@ -4,7 +4,7 @@ import XCTest
 /// and layout by eye. scripts/drive.sh passes the steps; plain test runs skip it.
 ///
 /// Steps, space separated: up down left right select hold menu playpause (each may end in *N), hold:BUTTON:SECONDS,
-/// wait:SECONDS, shot:NAME.
+/// wait:SECONDS, shot:NAME, tree:NAME (the accessibility tree as text).
 final class Drive: XCTestCase {
     func testDrive() throws {
         let env = ProcessInfo.processInfo.environment
@@ -33,6 +33,8 @@ final class Drive: XCTestCase {
                 remote.press(buttons[String(bits[1])] ?? .select, forDuration: bits.count > 2 ? Double(bits[2]) ?? 1.2 : 1.2)
             } else if name.hasPrefix("wait:") {
                 usleep(UInt32((Double(name.dropFirst(5)) ?? 1) * 1_000_000))
+            } else if name.hasPrefix("tree:") {  // the accessibility tree, for screens that look wrong
+                try app.debugDescription.write(to: shots.appendingPathComponent("\(name.dropFirst(5)).txt"), atomically: true, encoding: .utf8)
             } else if name.hasPrefix("shot:") {
                 usleep(600_000)  // let focus animations settle
                 try XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appendingPathComponent("\(name.dropFirst(5)).png"))

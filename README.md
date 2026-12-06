@@ -19,7 +19,7 @@ self-hosted servers (Plex first) to come. MIT licensed.
 
 ## What it does
 
-- **Home:** Made for You mixes built on the device from your listening and refreshed every
+- **Home:** your pins (any song, album, artist or playlist, from its long-press menu), Made for You mixes built on the device from your listening and refreshed every
   Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), New Releases from your artists,
   Recently Played, Recently Added and Most Played.
 - **Library:** Liked Songs, albums, artists and playlists. Your library is everything on the

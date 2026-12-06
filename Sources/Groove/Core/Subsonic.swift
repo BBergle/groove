@@ -48,6 +48,7 @@ struct SubsonicClient: Sendable {
         return index.index.flatMap(\.artist)
     }
 
+    func song(_ id: String) async throws -> Song { try await get("getSong", [("id", id)], key: "song") }
     func artist(_ id: String) async throws -> Artist { try await get("getArtist", [("id", id)], key: "artist") }
     /// The album with its songs in play order: by disc, then track. (Navidrome can send a
     /// multi-disc album interleaved by track number.)

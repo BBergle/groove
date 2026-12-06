@@ -5,15 +5,19 @@ import Observation
 /// Liking an album keeps it in your library even when its artist is hidden, and Liked Songs keeps
 /// every song you like. The same rule holds on every kind of server; none of them knows which
 /// artists are whose. Search always covers the whole server.
+/// Pins (songs, albums, artists, playlists) head the Home page.
 /// Kept per server (ids are the server's), on the device and in iCloud so other Apple devices share it.
 @MainActor @Observable
 final class MyLibrary {
     private(set) var hiddenArtistIds: Set<String> = []
+    /// Newest first.
+    private(set) var pins: [Pin] = []
     /// Which server's library: set on sign-in.
     var server: String? { didSet { load() } }
 
     private let cloud = NSUbiquitousKeyValueStore.default
     private var key: String? { server.map { "hiddenArtists " + $0 } }
+    private var pinsKey: String? { server.map { "pins " + $0 } }
 
     init() {
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
@@ -39,12 +43,22 @@ final class MyLibrary {
         save()
     }
 
+    func isPinned(_ pin: Pin) -> Bool { pins.contains { $0.id == pin.id } }
+
+    func togglePin(_ pin: Pin) {
+        if isPinned(pin) { pins.removeAll { $0.id == pin.id } } else { pins.insert(pin, at: 0) }
+        guard let pinsKey, let data = try? JSONEncoder().encode(pins) else { return }
+        UserDefaults.standard.set(data, forKey: pinsKey)
+        cloud.set(data, forKey: pinsKey)
+    }
+
+    // iCloud wins once it has a value, so removing something on one device sticks on the others.
     private func load() {
-        guard let key else { hiddenArtistIds = []; return }
+        guard let key, let pinsKey else { hiddenArtistIds = []; pins = []; return }
         let local = UserDefaults.standard.stringArray(forKey: key) ?? []
-        let synced = cloud.array(forKey: key) as? [String]
-        // iCloud wins once it has the list, so showing an artist again on one device sticks on the others.
-        hiddenArtistIds = Set(synced ?? local)
+        hiddenArtistIds = Set(cloud.array(forKey: key) as? [String] ?? local)
+        let data = cloud.data(forKey: pinsKey) ?? UserDefaults.standard.data(forKey: pinsKey)
+        pins = data.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
     }
 
     private func save() {

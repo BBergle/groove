@@ -21,7 +21,8 @@ the owner's working preferences. Read it too if it exists.
 | `Core/Models.swift` | Song, Album, Artist, Playlist, SearchResult; lenient decoding; drops `isExternal` items |
 | `Core/AudioEngine.swift`, `AudioSession.swift`, `TrackLoader.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1 |
 | `Playback.swift` | Queue, transport, now-playing info, `MPRemoteCommandCenter`, scrobbling |
-| `Core/MyLibrary.swift` | "Your library": the whole server minus the artists you hid, per server, in UserDefaults + iCloud KVS |
+| `Core/MyLibrary.swift` | "Your library": the whole server minus the artists you hid, and your pins; per server, in UserDefaults + iCloud KVS |
+| `Pins.swift` | `Pin` (song, album, artist, playlist), the Pin/Unpin menu item, the Pinned tiles on Home |
 | `Core/WeeklyMixes.swift` | Made for You mixes built on the device, saved per ISO week + server + scope |
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
@@ -43,7 +44,8 @@ the owner's working preferences. Read it too if it exists.
 - **See the app:** `scripts/drive.sh OUT_DIR "steps" [GROOVE_TEST_X=value ...]` presses the Siri
   Remote in the simulator through XCUITest and saves screenshots.
   - Steps: `up down left right select menu playpause` (each may end in `*N`), `hold`,
-    `hold:right:3`, `wait:S`, `shot:NAME`.
+    `hold:right:3`, `wait:S`, `shot:NAME`, `tree:NAME` (the accessibility tree as text: what is
+    on screen and what has focus).
   - Screenshots are 3840×2160. Shrink them with `sips -Z 1000` before reading them.
 - **Test hooks:**
   - `GROOVE_TEST_PLAY=random|album:<id>|search:<word>` searches album names, so use one word.

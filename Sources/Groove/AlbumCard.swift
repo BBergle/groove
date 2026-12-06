@@ -37,6 +37,7 @@ struct ArtistCard: View {
             Button(inLibrary ? "Remove from Library" : "Add to Library", systemImage: inLibrary ? "minus" : "plus") {
                 library.toggle(artist.id)
             }
+            PinButton(pin: Pin(artist))
         }
     }
 }

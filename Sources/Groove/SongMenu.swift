@@ -13,6 +13,7 @@ struct SongMenu: View {
         Button(actions.isStarred(song) ? "Unlike" : "Like",
                systemImage: actions.isStarred(song) ? "heart.slash" : "heart") { actions.toggleStar(song) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { actions.adding = [song] }
+        PinButton(pin: Pin(song))
         if let albumId = song.albumId {
             NavigationLink(value: Route.album(albumId)) { Label("Go to Album", systemImage: "square.stack") }
         }
@@ -35,6 +36,7 @@ struct AlbumMenu: View {
         Button(actions.isStarred(album) ? "Unlike" : "Like",
                systemImage: actions.isStarred(album) ? "heart.slash" : "heart") { actions.toggleStar(album) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { withSongs { actions.adding = $0 } }
+        PinButton(pin: Pin(album))
     }
 
     /// The album's songs (album tiles come from lists that do not carry them).
