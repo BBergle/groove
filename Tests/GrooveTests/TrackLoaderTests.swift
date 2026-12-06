@@ -51,6 +51,19 @@ final class TrackLoaderTests: XCTestCase {
         XCTAssertNil(kept)
     }
 
+    /// A song skipped past and then wanted after all downloads again.
+    func testADownloadStoppedCanStartAgain() async throws {
+        let one = try song("7")
+        let server = FakeServer(key: "a", streams: [one.id: try source("seven")])
+        let loader = TrackLoader(folder: folder.appendingPathComponent("cache"))
+        async let first = loader.file(for: one, client: server)
+        await loader.cancelDownloads(except: [])
+        _ = try? await first  // stopped, or already done: either is fine
+        _ = try await loader.file(for: one, client: server)
+        let kept = await loader.cached(one)
+        XCTAssertNotNil(kept)
+    }
+
     /// A file the decoder couldn't read is dropped, so the next try downloads it again.
     func testDiscardForgetsTheFile() async throws {
         let one = try song("6")

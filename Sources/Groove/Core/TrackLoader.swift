@@ -54,10 +54,19 @@ actor TrackLoader {
             return url
         }
         loading[song.id] = task
-        defer { loading[song.id] = nil }
+        defer { if loading[song.id] == task { loading[song.id] = nil } }  // not a newer download of the same song
         let file = try await task.value
         evict(keeping: keep.union([song.id]))
         return file
+    }
+
+    /// Stops the downloads of songs no longer wanted (skipped past), so the song that is wanted
+    /// has the network to itself. Whoever still waits for one gets a cancellation error.
+    func cancelDownloads(except wanted: Set<String>) {
+        for (id, task) in loading where !wanted.contains(id) {
+            task.cancel()
+            loading[id] = nil
+        }
     }
 
     /// Forgets a file the decoder couldn't read, so the next try downloads it afresh.

@@ -271,8 +271,11 @@ final class Playback {
         let token = UUID()
         loadToken = token
         publish()
+        let wanted = keepIds
         Task {
             do {
+                // Skipping through songs must not leave each one downloading behind this one.
+                await TrackLoader.shared.cancelDownloads(except: wanted)
                 // Not downloaded yet: the old song goes quiet now rather than playing on under
                 // the new one's title until the file is here.
                 if await TrackLoader.shared.cached(entry.song) == nil, loadToken == token { engine.stop() }
