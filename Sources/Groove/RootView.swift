@@ -187,6 +187,7 @@ private struct TabReselect: UIViewRepresentable {
             let tap = UILongPressGestureRecognizer(target: self, action: #selector(tapped))
             tap.minimumPressDuration = 0  // read focus as the press starts, before tvOS moves it
             tap.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
+            tap.allowedTouchTypes = []  // presses only, not every touch on the clickpad
             tap.cancelsTouchesInView = false
             tap.delegate = self
             window.addGestureRecognizer(tap)

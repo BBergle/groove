@@ -16,6 +16,8 @@ struct Timeline: View {
     @State private var target: Double?
     @State private var settling: Task<Void, Never>?
     private var shown: Double { target ?? playback.elapsed }
+    /// Any skip or scrub, so Now Playing shows its controls.
+    let activity: () -> Void
     let select: () -> Void
 
     var body: some View {
@@ -55,6 +57,7 @@ struct Timeline: View {
     }
 
     private func move(by seconds: Double, seeking: Bool) {
+        activity()
         settling?.cancel()
         let to = min(max(0, shown + seconds), max(playback.duration - 1, 0))
         target = to
@@ -75,7 +78,10 @@ struct Timeline: View {
         }
     }
 
-    private func click(_ forward: Bool) { forward ? playback.next() : playback.previous() }
+    private func click(_ forward: Bool) {
+        activity()
+        forward ? playback.next() : playback.previous()
+    }
 
     /// Held: 10 seconds now, then 10 more every third of a second until let go.
     private func hold(_ forward: Bool?) {

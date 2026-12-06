@@ -57,7 +57,10 @@ struct NowPlayingView: View {
         .background { RemoteActivity(swallow: idle) { wake() } }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled, playback.isPlaying { idle = true }
+            guard !Task.isCancelled, playback.isPlaying else { return }
+            timelineFocused = true  // so left and right, hidden, skip and scrub
+            try? await Task.sleep(for: .milliseconds(100))  // focus first, then hide
+            if !Task.isCancelled { idle = true }
         }
         .onChange(of: playback.isPlaying) { if !playback.isPlaying { wake() } }
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
@@ -126,7 +129,7 @@ struct NowPlayingView: View {
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
-            Timeline(focus: $timelineFocused) { act { playback.toggle() } }
+            Timeline(focus: $timelineFocused, activity: wake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 Spacer()
                 Button { act { actions.toggleStar(song) } } label: { Image(systemName: actions.isStarred(song) ? "heart.fill" : "heart") }
@@ -172,8 +175,9 @@ private struct Background: View {
     }
 }
 
-/// Calls `touched` on every arrow or touch on the remote. With `swallow` on, that press does nothing
-/// else: it only wakes the screen. (Select never reaches a window recognizer, as the focused
+/// Calls `touched` on every arrow press. With `swallow` on, up and down do nothing else: they only
+/// wake the screen. Left and right always do their job too (skip, scrub); sliding on the clickpad
+/// wakes it through the timeline. (Select never reaches a window recognizer, as the focused
 /// SwiftUI button takes it first, so the buttons check for idle themselves; see `act`. On the remote
 /// a click starts with a touch, which this does see.)
 private struct RemoteActivity: UIViewRepresentable {
@@ -197,27 +201,36 @@ private struct RemoteActivity: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var touched: () -> Void = {}
-        var swallow = false { didSet { recognizer?.cancelsTouchesInView = swallow } }
-        private var recognizer: UILongPressGestureRecognizer?
+        var swallow = false { didSet { waking?.cancelsTouchesInView = swallow } }
+        /// Up, down: asleep, they only wake the screen.
+        private var waking: UILongPressGestureRecognizer?
+        /// Left, right and touches: they wake the screen and still do their job (skip, scrub).
+        private var passing: UILongPressGestureRecognizer?
 
         func attach(to window: UIWindow?) {
             detach()
             guard let window else { return }
+            waking = watcher(on: window, presses: [.upArrow, .downArrow], touches: false)
+            // Not touches: a thumb resting on the clickpad would keep the screen from ever going idle.
+            passing = watcher(on: window, presses: [.leftArrow, .rightArrow], touches: false)
+        }
+
+        private func watcher(on window: UIWindow, presses: [UIPress.PressType], touches: Bool) -> UILongPressGestureRecognizer {
             let watcher = UILongPressGestureRecognizer(target: self, action: #selector(fired))
             watcher.minimumPressDuration = 0
-            watcher.allowedPressTypes = [UIPress.PressType.upArrow, .downArrow, .leftArrow, .rightArrow, .select, .menu]
-                .map { NSNumber(value: $0.rawValue) }
-            watcher.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
-            watcher.cancelsTouchesInView = swallow
+            watcher.allowedPressTypes = presses.map { NSNumber(value: $0.rawValue) }
+            watcher.allowedTouchTypes = touches ? [NSNumber(value: UITouch.TouchType.indirect.rawValue)] : []
+            watcher.cancelsTouchesInView = false
             watcher.delaysTouchesEnded = false
             watcher.delegate = self
             window.addGestureRecognizer(watcher)
-            recognizer = watcher
+            return watcher
         }
 
         func detach() {
-            recognizer.map { $0.view?.removeGestureRecognizer($0) }
-            recognizer = nil
+            for r in [waking, passing] { r.map { $0.view?.removeGestureRecognizer($0) } }
+            waking = nil
+            passing = nil
         }
 
         @objc private func fired(_ r: UILongPressGestureRecognizer) {
@@ -229,12 +242,13 @@ private struct RemoteActivity: UIViewRepresentable {
             r.isEnabled = true
         }
 
-        /// Awake, everything else sees the press too; asleep, nothing does.
+        /// The waking watcher, asleep, keeps its press from everything else; otherwise all share.
+        private func swallows(_ g: UIGestureRecognizer) -> Bool { swallow && g === waking }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            !swallow
+            !swallows(g)
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            swallow
+            swallows(g)
         }
     }
 }
