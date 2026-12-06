@@ -6,6 +6,9 @@ struct CoverImage: View {
     let coverId: String?
     var size: CGFloat? = nil
     var round = false
+    /// Keep showing the last cover until the new one arrives (Now Playing); lists must not, as a
+    /// reused row would show another song's art.
+    var holdsPrevious = false
     /// The image and the cover it is for: a reused row must not show the cover it had before.
     @State private var loaded: (key: String, image: UIImage)?
 
@@ -21,7 +24,7 @@ struct CoverImage: View {
     private var key: String { coverId.map { "\($0)-\(pixels)" } ?? "" }
 
     var body: some View {
-        let image = coverId.flatMap { CoverCache.shared.cached($0, pixels: pixels) } ?? (loaded?.key == key ? loaded?.image : nil)
+        let image = coverId.flatMap { CoverCache.shared.cached($0, pixels: pixels) } ?? (loaded?.key == key || holdsPrevious ? loaded?.image : nil)
         Rectangle()
             .fill(.quaternary)
             .overlay {

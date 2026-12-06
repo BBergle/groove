@@ -67,7 +67,9 @@ struct NowPlayingView: View {
             try? await Task.sleep(for: .milliseconds(100))  // focus first, then hide
             if !Task.isCancelled { idle = true }
         }
-        .onChange(of: playback.isPlaying) { if !playback.isPlaying { wake() } }
+        // Starting or stopping starts the idle wait over: a scrub's seek caught mid-load (not playing
+        // at the 6 s check) would otherwise leave the controls up for good.
+        .onChange(of: playback.isPlaying) { wake() }
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
         // past this tab leaves focus in the tab bar.)
         .task(id: playback.queueStarts) {
@@ -115,7 +117,7 @@ struct NowPlayingView: View {
     private func songInfo(_ song: Song, compact: Bool) -> some View {
         VStack(alignment: compact ? .leading : .center, spacing: 16) {
             // Sized so a two-line title, the timeline and the buttons always fit below.
-            CoverImage(coverId: song.coverArt, size: idle ? (compact ? 520 : 640) : (compact ? 420 : 460))
+            CoverImage(coverId: song.coverArt, size: idle ? (compact ? 520 : 640) : (compact ? 420 : 460), holdsPrevious: true)
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
             ZStack(alignment: compact ? .leading : .center) {
                 VStack(alignment: compact ? .leading : .center, spacing: 16) {

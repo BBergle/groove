@@ -270,6 +270,9 @@ final class Playback {
             return
         }
         let keep = keepIds
+        if let cover = following.song.coverArt {  // so Now Playing has the next cover at once
+            Task { _ = await CoverCache.shared.image(cover, pixels: 1000, client: client) }
+        }
         Task {
             #if DEBUG
             // GROOVE_TEST_SLOW_NEXT holds the next track back, to try running dry between tracks.
