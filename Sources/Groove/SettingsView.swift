@@ -4,6 +4,7 @@ import SwiftUI
 /// every choice opening a page of its options.
 struct SettingsView: View {
     @Environment(Account.self) private var account
+    @AppStorage(CacheSize.key) private var gigabytes = CacheSize.standard
 
     var body: some View {
         NavigationStack {
@@ -12,6 +13,7 @@ struct SettingsView: View {
                     PageLink("Servers", icon: "server.rack", value: "\(account.allServers.count)") { ServersSettings() }
                     PageLink("Library", icon: "books.vertical") { LibrarySettings() }
                     PageLink("Playback", icon: "play.circle") { PlaybackSettings() }
+                    PageLink("Cache", icon: "internaldrive", value: "\(gigabytes) GB") { CacheSettings() }
                 }
             }
         }
@@ -110,6 +112,47 @@ private struct PlaybackSettings: View {
             }
         }
     }
+}
+
+/// The songs and covers kept on the device: how much room they may take, how much they take
+/// now, and clearing them.
+private struct CacheSettings: View {
+    @Environment(Playback.self) private var playback
+    @AppStorage(CacheSize.key) private var gigabytes = CacheSize.standard
+    @State private var songs: Int64?
+    @State private var covers: Int64?
+
+    var body: some View {
+        SettingsPage("Cache") {
+            SettingsGroup(footer: "Groove keeps the songs you play and their covers on this Apple TV, so they start at once the next time. When the cache is full, the songs played longest ago make room, and what you liked or pinned goes last of all. tvOS may also clear it when the Apple TV runs short of space.") {
+                Choice("Cache Size", selection: $gigabytes, options: CacheSize.choices.map { ($0, "\($0) GB") })
+                InfoRow(title: "Songs", value: songs.map(Self.size) ?? "")
+                InfoRow(title: "Cover Art", value: covers.map(Self.size) ?? "")
+            }
+            SettingsGroup(footer: "The song playing and the next ones stay.") {
+                Button("Clear Cache") {
+                    Task {
+                        await TrackLoader.shared.clear(keeping: playback.keepIds)
+                        CoverCache.shared.clearDisk()
+                        await measure()
+                    }
+                }
+                .buttonStyle(RowButtonStyle(selected: true))
+            }
+        }
+        // On every showing (back from choosing a size too), and when the size changes.
+        .task(id: gigabytes) {
+            await TrackLoader.shared.trim(keeping: playback.keepIds)
+            await measure()
+        }
+    }
+
+    private func measure() async {
+        songs = await TrackLoader.shared.usage()
+        covers = CoverCache.shared.diskBytes
+    }
+
+    private static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file, allowedUnits: [.mb, .gb], spellsOutZero: false)) }
 }
 
 // MARK: Parts

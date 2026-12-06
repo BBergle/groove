@@ -4,7 +4,9 @@ import UIKit
 /// Covers by id and pixel size: memory first, then the disk, then the server. Decoded at the size
 /// they are shown, off the main thread, so shelves scroll without reloading or popping in.
 /// (Cover URLs carry a fresh auth salt each time, so URLCache could never match them.)
-// ponytail: the disk folder is never trimmed; covers are small and tvOS clears Caches when it needs room.
+// ponytail: the disk folder is only emptied by Settings → Cache → Clear Cache, never trimmed:
+// covers are small (a whole library's is a few hundred MB), and the songs' share of the cache
+// shrinks by what they take. Trim by last use here if covers ever come near the cache size.
 final class CoverCache: @unchecked Sendable {  // NSCache and FileManager are thread-safe
     static let shared = CoverCache()
 
@@ -18,6 +20,16 @@ final class CoverCache: @unchecked Sendable {  // NSCache and FileManager are th
         // Decoded covers are big (4 MB at 1000 pixels): a long scroll through the library must not
         // hold a gigabyte of them while music plays.
         memory.totalCostLimit = 300 * 1024 * 1024
+    }
+
+    /// The bytes of covers saved on the device.
+    var diskBytes: Int64 { FileManager.default.bytes(in: folder) }
+
+    /// Deletes the saved covers. Those in memory stay, so nothing on screen blinks.
+    func clearDisk() {
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// Already decoded, for drawing a cover in its first frame.

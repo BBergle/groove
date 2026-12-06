@@ -1,8 +1,46 @@
 import AVFoundation
 import os
 
+/// The space Groove may use on the device for songs and covers together (Settings → Cache).
+enum CacheSize {
+    static let key = "cache.gb"
+    static let choices = 1...10
+    /// What it was before there was a setting.
+    static let standard = 2
+    static var bytes: Int64 {
+        let chosen = UserDefaults.standard.integer(forKey: key)
+        return Int64(choices.contains(chosen) ? chosen : standard) << 30
+    }
+}
+
+/// What you liked or pinned, as ids of songs, albums and artists (each copy of a thing on several
+/// servers on its own). Their songs are the last the cache lets go.
+struct Favorites: Sendable, Equatable {
+    var songs: Set<String> = []
+    var albums: Set<String> = []
+    var artists: Set<String> = []
+
+    /// "a|b~c" names two copies.
+    static func copies(_ id: String?) -> [String] { id?.split(separator: "|").map(String.init) ?? [] }
+
+    func has(_ song: Song) -> Bool { has(song: song.id, album: song.albumId, artist: song.artistId) }
+
+    func has(song: String?, album: String?, artist: String?) -> Bool {
+        Self.copies(song).contains(where: songs.contains) || Self.copies(album).contains(where: albums.contains)
+            || Self.copies(artist).contains(where: artists.contains)
+    }
+}
+
+extension FileManager {
+    /// The bytes of the files in `folder` (not in folders inside it).
+    func bytes(in folder: URL) -> Int64 {
+        let files = (try? contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
+}
+
 /// Downloads songs into Caches/tracks and hands back the local file, once per song even when
-/// asked twice at once. Keeps the most recently used 2 GB.
+/// asked twice at once. Keeps the most recently used songs, as many as the cache size allows.
 ///
 /// A file is written where it will stay, as it arrives, with an empty "<file>.part" beside it
 /// until it is whole. A FLAC can be played from there while the rest downloads (`playable`).
@@ -10,7 +48,10 @@ actor TrackLoader {
     static let shared = TrackLoader()
 
     private let folder: URL
-    private let limitBytes: Int64
+    /// Nil: what Settings → Cache allows, less what the covers take.
+    private let limitBytes: Int64?
+    /// Songs of these go last when the cache is full. The app sets it as likes and pins change.
+    private var favorites = Favorites()
     private var loading: [String: Loading] = [:]
     /// Downloads that were stopped and are still tidying up: the same song's next download waits
     /// for that, since both write to the one file.
@@ -21,7 +62,7 @@ actor TrackLoader {
         let growing: Growing
     }
 
-    init(folder: URL? = nil, limitBytes: Int64 = 2 * 1024 * 1024 * 1024) {
+    init(folder: URL? = nil, limitBytes: Int64? = nil) {
         let folder = folder ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("tracks", isDirectory: true)
         self.folder = folder
@@ -85,10 +126,22 @@ actor TrackLoader {
     /// Forgets a file the decoder couldn't read, so the next try downloads it afresh.
     func discard(_ song: Song) { try? FileManager.default.removeItem(at: path(for: song)) }
 
+    func setFavorites(_ favorites: Favorites) { self.favorites = favorites }
+
+    /// The bytes of songs on the device.
+    func usage() -> Int64 { FileManager.default.bytes(in: folder) }
+
+    /// Brings the cache under its size again (after the size was made smaller).
+    func trim(keeping ids: Set<String>) { evict(keeping: ids) }
+
+    /// Deletes every song but those in `ids` (playing, or about to) and those still downloading.
+    func clear(keeping ids: Set<String>) { evict(keeping: ids, limit: 0) }
+
     /// The whole file when it is here, marked as just used.
     private func used(_ song: Song) -> URL? {
         guard let url = cached(song) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        Self.label(url, song)  // files from before songs were labeled, too
         return url
     }
 
@@ -105,6 +158,7 @@ actor TrackLoader {
         let task = Task { () throws -> URL in
             _ = await before?.result
             try await download.run(from: source)
+            Self.label(url, song)
             return url
         }
         loading[song.id] = Loading(task: task, growing: growing)
@@ -128,8 +182,27 @@ actor TrackLoader {
         return abs(Double(file.length) / file.fileFormat.sampleRate - Double(seconds)) < 2
     }
 
-    /// Drops the least recently used files until the folder is under the limit.
-    private func evict(keeping ids: Set<String>) {
+    /// Writes on the file whose song it is (song, album and artist ids, in an extended attribute),
+    /// so that long after, the cache can tell whether it is one you liked or pinned.
+    private static func label(_ file: URL, _ song: Song) {
+        let ids = Data([song.id, song.albumId ?? "", song.artistId ?? ""].joined(separator: "\n").utf8)
+        _ = ids.withUnsafeBytes { setxattr(file.path, labelName, $0.baseAddress, $0.count, 0, 0) }
+    }
+
+    private func isFavorite(_ file: URL) -> Bool {
+        var bytes = [UInt8](repeating: 0, count: 2048)
+        let count = getxattr(file.path, Self.labelName, &bytes, bytes.count, 0, 0)
+        guard count > 0 else { return false }
+        let ids = String(decoding: bytes[..<count], as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        return favorites.has(song: ids.first, album: ids[safe: 1], artist: ids[safe: 2])
+    }
+
+    private static let labelName = "com.bbergle.groove.song"
+
+    /// Drops files until the folder is under the limit: the least recently used first, and those
+    /// of songs you liked or pinned only once nothing else is left.
+    private func evict(keeping ids: Set<String>, limit: Int64? = nil) {
+        let limit = limit ?? limitBytes ?? max(0, CacheSize.bytes - CoverCache.shared.diskBytes)
         let keep = Set(ids.map(Self.name))
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
@@ -139,7 +212,10 @@ actor TrackLoader {
             return (url, values.contentModificationDate ?? .distantPast, Int64(values.fileSize ?? 0))
         }
         var total = entries.reduce(0) { $0 + $1.2 }
-        for (url, _, size) in entries.sorted(by: { $0.1 < $1.1 }) where total > limitBytes {
+        guard total > limit else { return }
+        let favorite = Set(entries.map(\.0).filter(isFavorite))
+        let order = entries.sorted { (favorite.contains($0.0) ? 1 : 0, $0.1) < (favorite.contains($1.0) ? 1 : 0, $1.1) }
+        for (url, _, size) in order where total > limit {
             if keep.contains(url.deletingPathExtension().lastPathComponent) || downloading.contains(url.lastPathComponent) { continue }
             try? FileManager.default.removeItem(at: url)
             total -= size

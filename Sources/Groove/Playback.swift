@@ -384,7 +384,7 @@ final class Playback {
 
     /// The songs eviction must not delete: the one playing, the next, and those downloaded ahead.
     // ponytail: with many hi-res songs ahead the cache can run past its 2 GB until they play.
-    private var keepIds: Set<String> {
+    var keepIds: Set<String> {
         Set(([queue[safe: index], queue[safe: index + 1], repeatMode == .all ? queue.first : nil].compactMap { $0?.song })
             .map(\.id) + upcoming.map(\.id))
     }

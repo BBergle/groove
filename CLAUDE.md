@@ -31,7 +31,7 @@ the owner's working preferences. Read it too if it exists.
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
 | `RootView.swift` | Tabs, tab-reselect (pop to top), the Now Playing cover and button; opens an album/artist from Now Playing; draws Search once at launch (under black) so its first visit is instant |
-| `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library, Playback; every choice opens a page of options |
+| `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library, Playback, Cache (size, space used, Clear Cache); every choice opens a page of options |
 | `NowPlayingView.swift` | Now Playing: idle mode, the remote watcher, the lava-lamp `Background` |
 | `NowPlayingButton.swift` | The Now Playing circle left of the tab bar (cover + bars; widens on focus); follows the system tab bar's frame each frame. Now Playing itself is a full-screen cover. |
 | `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift |

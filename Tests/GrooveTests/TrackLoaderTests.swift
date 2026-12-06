@@ -144,6 +144,43 @@ final class TrackLoaderTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: source))
     }
 
+    /// A full cache lets go of the oldest song that is neither liked nor pinned, and of those only
+    /// once nothing else is left.
+    func testLikedAndPinnedSongsAreTheLastToGo() async throws {
+        let liked = try song("b~1|2")
+        let pinned = try JSONDecoder().decode(Song.self, from: Data(#"{"id":"3","title":"From a pinned album","suffix":"flac","albumId":"al|b~al2"}"#.utf8))
+        let plain = try song("4"), newest = try song("5")
+        let server = FakeServer(key: "a", streams: [liked.id: try source("one"), pinned.id: try source("two"),
+                                                    plain.id: try source("three"), newest.id: try source("four")])
+        let loader = TrackLoader(folder: folder.appendingPathComponent("cache"), limitBytes: 350)
+        await loader.setFavorites(Favorites(songs: ["2"], albums: ["b~al2"]))
+        for one in [liked, pinned, plain, newest] { _ = try await loader.file(for: one, client: server) }  // 400 bytes: one must go
+        var kept: [Bool] = []
+        for one in [liked, pinned, plain, newest] { kept.append(await loader.cached(one) != nil) }
+        XCTAssertEqual(kept, [true, true, false, true])  // not the two oldest: they are favorites
+
+        await loader.setFavorites(Favorites(songs: ["2", "5"], albums: ["al"]))
+        await loader.clear(keeping: [])  // Clear Cache takes favorites too
+        let left = await loader.usage()
+        XCTAssertEqual(left, 0)
+    }
+
+    /// Settings → Cache: what is used, and Clear Cache, which leaves the song playing alone.
+    func testClearingTheCacheKeepsTheSongPlaying() async throws {
+        let playing = try song("b~1"), other = try song("2")
+        let server = FakeServer(key: "a", streams: [playing.id: try source("one"), other.id: try source("two", bytes: 50)])
+        let loader = TrackLoader(folder: folder.appendingPathComponent("cache"), limitBytes: 1000)
+        _ = try await loader.file(for: playing, client: server)
+        _ = try await loader.file(for: other, client: server)
+        let before = await loader.usage()
+        XCTAssertEqual(before, 150)
+        await loader.clear(keeping: [playing.id])
+        let (after, hasPlaying, hasOther) = await (loader.usage(), loader.cached(playing), loader.cached(other))
+        XCTAssertEqual(after, 100)
+        XCTAssertNotNil(hasPlaying)
+        XCTAssertNil(hasOther)
+    }
+
     /// A file the decoder couldn't read is dropped, so the next try downloads it again.
     func testDiscardForgetsTheFile() async throws {
         let one = try song("6")
