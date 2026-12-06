@@ -80,6 +80,13 @@ struct LibraryView: View {
     }
 }
 
+/// What a library list was read for: it starts over when the artists you hid change, or the
+/// servers do (one added, hidden, shown or signed out).
+struct LibraryScope: Hashable {
+    var hidden: Set<String>
+    var servers: Int
+}
+
 /// Every album in your library A to Z, a page of the server at a time as the grid scrolls.
 struct AlbumsGrid: View {
     @Environment(Account.self) private var account
@@ -90,10 +97,11 @@ struct AlbumsGrid: View {
     @State private var loading = false
     /// Goes up when the grid starts over, so a page still on its way for the old one is dropped.
     @State private var round = 0
-    /// The hidden artists the grid was read for; nil before the first read.
-    @State private var readFor: Set<String>?
+    /// The library the grid was read for (hidden artists, servers); nil before the first read.
+    @State private var readFor: LibraryScope?
     @State private var error: String?
     private let page = 60
+    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
 
     var body: some View {
         LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
@@ -102,12 +110,15 @@ struct AlbumsGrid: View {
                     .onAppear { if album.id == albums.last?.id { Task { await loadMore() } } }
             }
         }
-        .task(id: library.hiddenArtistIds) {
+        .task(id: scope) {
             // Only when the library changed. This also runs each time the grid shows again (back
             // from an album): starting over then emptied the grid, so it lost its place and focus
             // fell to the list on the left.
-            guard readFor != library.hiddenArtistIds else { return }
-            readFor = library.hiddenArtistIds
+            guard readFor != scope else {
+                if albums.isEmpty, !done { await loadMore() }  // the first read was cut short or failed
+                return
+            }
+            readFor = scope
             round += 1
             albums = []
             offset = 0
@@ -155,10 +166,11 @@ struct SongsList: View {
     @State private var loading = false
     /// Goes up when the list starts over, so a page still on its way for the old one is dropped.
     @State private var round = 0
-    /// The hidden artists the list was read for; nil before the first read.
-    @State private var readFor: Set<String>?
+    /// The library the list was read for (hidden artists, servers); nil before the first read.
+    @State private var readFor: LibraryScope?
     @State private var error: String?
     private let page = 200
+    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 40) {
@@ -176,10 +188,13 @@ struct SongsList: View {
             }
             if let error { Text(error).foregroundStyle(.secondary) }
         }
-        .task(id: library.hiddenArtistIds) {
+        .task(id: scope) {
             // Only when the library changed, not each time the list shows again (see AlbumsGrid).
-            guard readFor != library.hiddenArtistIds else { return }
-            readFor = library.hiddenArtistIds
+            guard readFor != scope else {
+                if songs.isEmpty, !done { await loadMore() }
+                return
+            }
+            readFor = scope
             round += 1
             songs = []; offset = 0; done = false; loading = false
             await loadMore()

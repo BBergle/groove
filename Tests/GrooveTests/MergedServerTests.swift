@@ -60,6 +60,13 @@ final class MergedServerTests: XCTestCase {
         XCTAssertEqual(ids, ["1|b~8", "2|b~9"])
     }
 
+    /// The copy that is alike gets the place, even when another of that name comes first.
+    func testALaterCopyThatMatchesIsNotCrowdedOut() async throws {
+        let ids = try await found([try song("1", "Interlude", "flac", 900, track: 7)],
+                                  [try song("8", "Interlude", "flac", 900, track: 3), try song("9", "Interlude", "flac", 900, track: 7)])
+        XCTAssertEqual(ids, ["1|b~9", "b~8"])
+    }
+
     /// Names with no letters or digits ("?", "…") still tell songs apart.
     func testNamesOfOnlySymbolsDontAllMatch() async throws {
         let ids = try await found([try song("1", "?", "flac", 900)], [try song("9", "…", "flac", 900)])

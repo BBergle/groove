@@ -140,6 +140,9 @@ the owner's working preferences. Read it too if it exists.
 13. **No personal data in the public repo:** no server addresses, usernames, emails or device
     ids in code, commits or screenshots. The Settings screen shows the address and username, so
     don't screenshot it for docs.
+14. **A page's `.task` runs again every time the page shows again** (back from a pushed page, a
+    tab switch). Reading again there is fine; emptying a list first is not: the page loses its
+    scroll place, and focus, with no tile to return to, falls to the page's default.
 
 ## Style
 

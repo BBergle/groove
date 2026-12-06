@@ -95,7 +95,7 @@ final class Playback {
     init() {
         AudioSession.configure()
         engine.onEnded = { [weak self] in self?.ended() }
-        engine.onFailure = { [weak self] entry, message in self?.failed(entry, message, unreadable: true) }
+        engine.onFailure = { [weak self] entry, message, file in self?.failed(entry, message, unreadable: file) }
         wireRemote(MPRemoteCommandCenter.shared())
         watchSession()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -272,10 +272,12 @@ final class Playback {
         loadToken = token
         publish()
         let wanted = keepIds
+        downloading?.cancel()  // the old song's download-ahead
         Task {
             do {
                 // Skipping through songs must not leave each one downloading behind this one.
                 await TrackLoader.shared.cancelDownloads(except: wanted)
+                guard loadToken == token else { return }  // skipped past already: download nothing
                 // Not downloaded yet: the old song goes quiet now rather than playing on under
                 // the new one's title until the file is here.
                 if await TrackLoader.shared.cached(entry.song) == nil, loadToken == token { engine.stop() }
@@ -532,7 +534,8 @@ final class Playback {
         artworkAsked = cover
         Task {
             // The size Now Playing shows, so this is the picture already in the cache.
-            guard let image = await CoverCache.shared.image(cover, pixels: 1000, client: client) else { return }
+            guard let image = await CoverCache.shared.image(cover, pixels: 1000, client: client),
+                  artworkAsked == cover else { return }  // not a slow cover of a song skipped past
             artwork = (cover, Self.artwork(image))
             publish()
         }

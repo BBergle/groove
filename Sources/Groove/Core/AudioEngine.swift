@@ -37,7 +37,8 @@ struct EnginePosition: Sendable, Equatable {
 final class AudioEngine: @unchecked Sendable {
     /// Called on the main queue when the last track ends or a track cannot be played.
     var onEnded: (@MainActor @Sendable () -> Void)?
-    var onFailure: (@MainActor @Sendable (UUID, String) -> Void)?
+    /// The entry, what to tell the listener, and whether the file is at fault (rather than the sound output).
+    var onFailure: (@MainActor @Sendable (UUID, String, Bool) -> Void)?
 
     private let queue = DispatchQueue(label: "groove.audio", qos: .userInteractive)
     private let engine = AVAudioEngine()
@@ -218,7 +219,7 @@ final class AudioEngine: @unchecked Sendable {
         do {
             if !engine.isRunning { try engine.start() }
         } catch {
-            return fail(track.entry, "The sound output wouldn't start: \(error.localizedDescription)")
+            return fail(track.entry, "The sound output wouldn't start: \(error.localizedDescription)", file: false)
         }
         fill(deck)
         if play { deck.player.play() } else { engine.pause() }  // no silent output while paused; see pause()
@@ -243,7 +244,7 @@ final class AudioEngine: @unchecked Sendable {
             rate = hardwareRate > 0 ? hardwareRate : format.sampleRate
         }
         guard let output = format.playerFormat(at: rate) else {
-            fail(track.entry, "Groove can't play audio with \(format.channels) channels.")
+            fail(track.entry, "Groove can't play audio with \(format.channels) channels.", file: false)
             return nil
         }
         let startFrame = min(AVAudioFramePosition(max(0, seconds) * format.sampleRate), max(0, file.length - 1))
@@ -450,10 +451,10 @@ final class AudioEngine: @unchecked Sendable {
         DispatchQueue.main.async { MainActor.assumeIsolated { ended?() } }
     }
 
-    private func fail(_ entry: UUID, _ message: String) {
+    private func fail(_ entry: UUID, _ message: String, file: Bool = true) {
         log.error("\(message, privacy: .public)")
         let failure = onFailure
-        DispatchQueue.main.async { MainActor.assumeIsolated { failure?(entry, message) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { failure?(entry, message, file) } }
     }
 
     /// The hardware changed (another receiver, sample rate, channel count): the engine stopped

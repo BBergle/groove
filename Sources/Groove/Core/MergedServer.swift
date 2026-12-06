@@ -115,7 +115,8 @@ struct MergedServer: MusicServer {
         var found = try await copies(id) { member, raw in [tagged(try await member.client.album(raw), member)] }
         if let album = found.first?.first {
             found += try await elsewhere(than: found) { member in
-                let match = try await member.client.search(album.name, artists: 0, albums: 20, songs: 0).album.first { Self.key(of: $0) == Self.key(of: album) }
+                let named = try await member.client.search(album.name, artists: 0, albums: 20, songs: 0).album.filter { Self.key(of: $0) == Self.key(of: album) }
+                let match = named.first { $0.year == album.year } ?? named.first  // of several with the name, the same year's
                 guard let match else { return [] }
                 return [tagged(try await member.client.album(match.id), member)]
             }
@@ -423,20 +424,28 @@ struct MergedServer: MusicServer {
         var groups: [[T]] = []
         var servers: [Set<Substring>] = []  // the servers each group has a copy from
         var places: [String: [Int]] = [:]   // the groups under each key
-        for item in items {
+        /// Puts `item` with a free copy that is alike, or (`settle`) any free copy, or on its own.
+        /// False when it should wait: free copies exist but none is alike, and one of its own
+        /// server's later items may be the one that is.
+        func place(_ item: T, settle: Bool) -> Bool {
             let k = key(item)
             let parts = item.id.split(separator: "~", maxSplits: 1)
             let server = parts.count == 2 ? parts[0] : ""
             let free = places[k]?.filter { !servers[$0].contains(server) } ?? []
-            if let at = free.first(where: { alike(groups[$0][0], item) }) ?? free.first {
+            if let at = free.first(where: { alike(groups[$0][0], item) }) ?? (settle ? free.first : nil) {
                 groups[at].append(item)
                 servers[at].insert(server)
-            } else {
+            } else if free.isEmpty {
                 places[k, default: []].append(groups.count)
                 groups.append([item])
                 servers.append([server])
+            } else {
+                return false
             }
+            return true
         }
+        let waiting = items.filter { !place($0, settle: false) }
+        for item in waiting { _ = place(item, settle: true) }
         return groups
     }
 }
