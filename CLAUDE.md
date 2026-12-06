@@ -60,6 +60,8 @@ the owner's working preferences. Read it too if it exists.
   - `GROOVE_TEST_PANEL=lyrics|upNext|audio|none`
   - `GROOVE_TEST_OPEN=album:<id>|artist:<id>|playlist:<id>`
   - `GROOVE_TEST_TRACK`, `GROOVE_TEST_SEEK_END`, `GROOVE_TEST_SCRIPT`
+  - `GROOVE_TEST_OFFLINE=1` makes every download fail (songs already in the cache still play),
+    to try a server that goes away mid-queue.
   - `GROOVE_TEST_SEARCH=words_with_underscores` logs the artists and albums Search would show.
   - `GROOVE_TEST_PLEX=<plex address>/<music section id>` joins a Plex server that lets the
     network in without a token, for that run only (not saved). `GROOVE_TEST_API=1` calls every

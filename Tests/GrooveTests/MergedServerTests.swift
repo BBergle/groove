@@ -30,7 +30,7 @@ struct FakeServer: MusicServer {
     func createPlaylist(name: String, songIds: [String]) async throws {}
     func updatePlaylist(_ id: String, songIdsToAdd: [String], songIndexesToRemove: [Int]) async throws {}
     func deletePlaylist(_ id: String) async throws {}
-    func streamURL(for song: Song) -> URL { streams[song.id] ?? URL(fileURLWithPath: "/") }
+    func streamURL(for song: Song) -> URL { streams[song.id] ?? URL(fileURLWithPath: "/nowhere/\(song.id)") }
     func coverURL(_ coverId: String, size: Int) -> URL { URL(fileURLWithPath: "/") }
     func scrobble(_ songId: String, submission: Bool, at time: Date) async throws {}
     func lyrics(for song: Song, profile: ServerProfile?) async throws -> Lyrics? { nil }

@@ -32,6 +32,10 @@ actor TrackLoader {
             return url
         }
         if let running = loading[song.id] { return try await running.value }
+        #if DEBUG
+        // GROOVE_TEST_OFFLINE: nothing downloads, to try a server that has gone away mid-queue.
+        if ProcessInfo.processInfo.environment["GROOVE_TEST_OFFLINE"] != nil { throw SubsonicError.unreachable("(GROOVE_TEST_OFFLINE)") }
+        #endif
         let source = client.streamURL(for: song)
         let task = Task { () throws -> URL in
             let (temporary, response) = try await URLSession.shared.download(from: source)

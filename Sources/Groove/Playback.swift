@@ -75,6 +75,16 @@ final class Playback {
     @ObservationIgnored private var scrobbled: UUID?
     @ObservationIgnored private var nowPlayingSent: UUID?
     @ObservationIgnored private var artwork: (id: String, art: MPMediaItemArtwork)?
+    /// The cover last asked for, so each is fetched once however often `publish` runs.
+    @ObservationIgnored private var artworkAsked: String?
+    /// When `error` was set: it clears itself once music has played for a while again.
+    @ObservationIgnored private var errorAt = Date.distantPast
+    /// Songs in a row that wouldn't play. A few are skipped; after that the server is likely gone.
+    @ObservationIgnored private var failures = 0
+    /// Where the first of them is in the queue: playback stops there.
+    @ObservationIgnored private var failedAt = 0
+    /// A call or another app paused the music; it resumes when they are done.
+    @ObservationIgnored private var interrupted = false
     @ObservationIgnored private var ticks = 0
     /// The queue's order before shuffling, to put back.
     @ObservationIgnored private var unshuffled: [QueueEntry]?
@@ -85,7 +95,7 @@ final class Playback {
     init() {
         AudioSession.configure()
         engine.onEnded = { [weak self] in self?.ended() }
-        engine.onFailure = { [weak self] entry, message in self?.failed(entry, message) }
+        engine.onFailure = { [weak self] entry, message in self?.failed(entry, message, unreadable: true) }
         wireRemote(MPRemoteCommandCenter.shared())
         watchSession()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -247,18 +257,25 @@ final class Playback {
     // MARK: Engine
 
     /// Downloads the entry at `position` (if needed) and plays it from `seconds`.
-    private func start(at position: Int, seconds: Double = 0) {
+    /// `afterFailure`: going on past a song that wouldn't play, which keeps its message up.
+    private func start(at position: Int, seconds: Double = 0, afterFailure: Bool = false) {
         guard let client, queue.indices.contains(position) else { return }
         let entry = queue[position]
         index = position
         positionMs = Int(seconds * 1000)
-        error = nil
+        if !afterFailure {
+            error = nil
+            failures = 0
+        }
         isLoading = true
         let token = UUID()
         loadToken = token
         publish()
         Task {
             do {
+                // Not downloaded yet: the old song goes quiet now rather than playing on under
+                // the new one's title until the file is here.
+                if await TrackLoader.shared.cached(entry.song) == nil, loadToken == token { engine.stop() }
                 let url = try await TrackLoader.shared.file(for: entry.song, client: client, keep: keepIds)
                 guard loadToken == token else { return }
                 isLoading = false
@@ -298,9 +315,18 @@ final class Playback {
                 return
             }
             engine.setNext(.pending, after: entry.id)
-            guard let url = try? await TrackLoader.shared.file(for: following.song, client: client, keep: keep),
-                  currentEntry == entry, following == self.following() else { return }
-            engine.setNext(join(into: following, url: url), after: entry.id)
+            do {
+                let url = try await TrackLoader.shared.file(for: following.song, client: client, keep: keep)
+                guard currentEntry == entry, following == self.following() else { return }
+                engine.setNext(join(into: following, url: url), after: entry.id)
+            } catch {
+                guard currentEntry == entry, following == self.following() else { return }
+                // Its file didn't come. Left waiting, the engine would sit in silence after this
+                // song for good: let the song end instead; `ended` then goes on through the queue.
+                self.error = error.localizedDescription
+                errorAt = Date()
+                engine.setNext(.none, after: entry.id)
+            }
         }
     }
 
@@ -363,7 +389,9 @@ final class Playback {
         if let starting {
             guard position.entry == starting else { return }  // the engine is still on the old track
             self.starting = nil
+            failures = 0
         }
+        if error != nil, isPlaying, Date().timeIntervalSince(errorAt) > 10 { error = nil }
         if position.entry != currentEntry?.id, let at = queue.firstIndex(where: { $0.id == position.entry }) {
             // The engine has carried on into the next track.
             index = at
@@ -399,18 +427,39 @@ final class Playback {
     }
 
     private func ended() {
+        // The engine ran out with songs still queued: the next one's file never came, or it was
+        // queued in this song's last moment. Go on the slow way, which says what went wrong.
+        if wantsPlay, let next = following() {
+            return start(at: queue.firstIndex(of: next) ?? index, afterFailure: error != nil)
+        }
         wantsPlay = false
         isPlaying = false
         positionMs = durationMs
         publish()
     }
 
-    private func failed(_ entry: UUID, _ message: String) {
+    /// `unreadable`: the engine couldn't read the file, so it is dropped and downloaded afresh next time.
+    private func failed(_ entry: UUID, _ message: String, unreadable: Bool = false) {
         error = message
+        errorAt = Date()
+        if unreadable, let song = ([again].compactMap { $0 } + queue).first(where: { $0.id == entry })?.song {
+            Task { await TrackLoader.shared.discard(song) }
+        }
+        guard entry == currentEntry?.id else { return }
         isLoading = false
-        // A track that can't be played is skipped; at the end of the queue playback stops.
-        if entry == currentEntry?.id {
-            if index + 1 < queue.count { start(at: index + 1) } else { ended() }
+        if failures == 0 { failedAt = index }
+        failures += 1
+        // A song that can't be played is skipped. Three in a row and the server is likely gone:
+        // stop at the first of them, where Play tries again, rather than run through the whole queue.
+        if failures < 3, index + 1 < queue.count {
+            start(at: index + 1, afterFailure: true)
+        } else {
+            index = min(failedAt, index)
+            positionMs = 0
+            wantsPlay = false
+            isPlaying = false
+            engine.stop()
+            publish()
         }
     }
 
@@ -431,9 +480,15 @@ final class Playback {
             let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // Paused for real, not just the engine: an interruption may never report its end,
+                // and the play/pause button must then mean Play.
                 switch type {
-                case .began: self.engine.pause()
-                case .ended where options?.contains(.shouldResume) == true && self.wantsPlay: self.engine.resume()
+                case .began:
+                    self.interrupted = self.wantsPlay
+                    self.pause()
+                case .ended:
+                    if self.interrupted, options?.contains(.shouldResume) == true { self.play() }
+                    self.interrupted = false
                 default: break
                 }
             }
@@ -470,10 +525,11 @@ final class Playback {
     }
 
     private func loadArtwork(_ cover: String) {
-        guard let client else { return }
-        let url = client.coverURL(cover, size: 600)
+        guard let client, artworkAsked != cover else { return }
+        artworkAsked = cover
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return }
+            // The size Now Playing shows, so this is the picture already in the cache.
+            guard let image = await CoverCache.shared.image(cover, pixels: 1000, client: client) else { return }
             artwork = (cover, Self.artwork(image))
             publish()
         }

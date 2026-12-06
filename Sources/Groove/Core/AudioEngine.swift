@@ -189,7 +189,7 @@ final class AudioEngine: @unchecked Sendable {
             let mark = view.timeline.last { $0.playerFrame <= max(0, heard) } ?? view.timeline[0]
             let seconds = mark.trackSeconds + Double(max(0, heard - mark.playerFrame)) / rate
             let position = EnginePosition(entry: mark.track.entry, seconds: seconds)
-            shared.withLock { $0.lastPosition = position }
+            shared.withLock { if !$0.views.isEmpty { $0.lastPosition = position } }  // not after a stop in between
             return position
         }
         if let first = views.last?.timeline.first, last == nil {
@@ -295,6 +295,9 @@ final class AudioEngine: @unchecked Sendable {
         shared.withLock {
             $0.views = []
             $0.ended = false
+            // Nothing is loaded: without this the queue would follow the engine back to the song
+            // it last played (after a stop for a song that wouldn't download).
+            $0.lastPosition = nil
         }
     }
 

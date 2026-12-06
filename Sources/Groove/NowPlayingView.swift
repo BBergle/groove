@@ -159,6 +159,11 @@ struct NowPlayingView: View {
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
+            // Why a song was skipped or the music stopped (the server is away, a file won't play).
+            if let error = playback.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
+            }
             Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 playMode
@@ -175,6 +180,7 @@ struct NowPlayingView: View {
             .focusSection()
             .defaultFocus($heartFocused, true, priority: .userInitiated)
         }
+        .animation(.easeInOut(duration: 0.3), value: playback.error)
     }
 
     /// The same size for every symbol, so the focus circles match.
