@@ -14,7 +14,7 @@ struct TrackList<Extra: View>: View {
     var body: some View {
         // Album pages with more than one disc head each disc.
         let discs = numbered && Set(songs.map { $0.discNumber ?? 1 }).count > 1
-        LazyVStack(spacing: 6) {
+        LazyVStack(spacing: numbered ? 2 : 6) {
             ForEach(songs.indices, id: \.self) { index in
                 let song = songs[index]
                 if discs, let disc = discHeading(at: index) {
@@ -22,7 +22,7 @@ struct TrackList<Extra: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, index == 0 ? 0 : 24)
                 }
                 Button { playback.setQueue(songs, startIndex: index) } label: { row(song) }
-                    .buttonStyle(RowButtonStyle())
+                    .buttonStyle(RowButtonStyle(compact: numbered))
                     .focused($focusedRow, equals: index)
                     .contextMenu {
                         SongMenu(song: song)
@@ -48,22 +48,26 @@ struct TrackList<Extra: View>: View {
     }
 
     private func row(_ song: Song) -> some View {
-        HStack(spacing: 24) {
+        // An album's songs are one line each, in quieter type than the lists with covers: a page
+        // of them should read as a track listing, not as ten headlines. (The owner found the
+        // larger rows unrefined.)
+        let type: Font = numbered ? .callout : .title3
+        return HStack(spacing: numbered ? 20 : 24) {
             if numbered {
-                Text(song.track.map(String.init) ?? "").font(.title3).frame(width: 60, alignment: .trailing).foregroundStyle(.secondary)
+                Text(song.track.map(String.init) ?? "").font(type).monospacedDigit().frame(width: 44, alignment: .trailing).foregroundStyle(.secondary)
             } else {
                 CoverImage(coverId: song.coverArt, size: 110)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).font(.title3).lineLimit(1)
+                Text(song.title).font(numbered ? type.weight(.medium) : type).lineLimit(1)
                 if !numbered {
                     Text(song.displayArtist ?? song.artist ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer()
             if actions.isStarred(song) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink) }
-            if playback.current?.id == song.id { Image(systemName: "speaker.wave.2.fill") }
-            Text(clock(song.duration)).font(.title3).foregroundStyle(.secondary).monospacedDigit()
+            if playback.current?.id == song.id { Image(systemName: "speaker.wave.2.fill").font(numbered ? .caption : .body) }
+            Text(clock(song.duration)).font(type).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 }

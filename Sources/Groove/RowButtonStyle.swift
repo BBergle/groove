@@ -4,20 +4,23 @@ import SwiftUI
 /// faint one when `selected`, nothing otherwise.
 struct RowButtonStyle: ButtonStyle {
     var selected = false
+    /// A lower row, for lists of one-line rows in smaller type (an album's songs).
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Row(configuration: configuration, selected: selected)
+        Row(configuration: configuration, selected: selected, compact: compact)
     }
 
     private struct Row: View {
         let configuration: Configuration
         let selected: Bool
+        let compact: Bool
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             configuration.label
                 .padding(.horizontal, 24)
-                .padding(.vertical, 20)
+                .padding(.vertical, compact ? 13 : 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(focused ? Color.black : Color.primary)
                 .background {
