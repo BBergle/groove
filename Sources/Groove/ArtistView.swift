@@ -8,8 +8,11 @@ struct ArtistView: View {
     /// Every album's songs, read once the page is up, so Play and Shuffle start at once.
     @State private var songs: [String: [Song]] = [:]
     @FocusState private var playFocused: Bool
-    @Environment(\.openedFromNowPlaying) private var fromNowPlaying
     @State private var landed = false
+    /// The songs have been read. Play and Shuffle can be pressed before: `wanted` remembers which
+    /// (shuffled or not) and it starts when they arrive.
+    @State private var loaded = false
+    @State private var wanted: Bool?
     @State private var error: String?
     @State private var kind = AlbumKind.all
     @AppStorage("artistAlbumSort") private var sort = AlbumSort.newest
@@ -23,14 +26,14 @@ struct ArtistView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         Text(artist.name).font(.largeTitle.bold())
                         // Play goes through the albums shown, in their order; Shuffle mixes the same songs.
-                        let shown = sort.sorted(artist.album.filter(kind.includes)).flatMap { songs[$0.id] ?? [] }
+                        // Never disabled while the songs load: Play is where focus lands on arriving,
+                        // and a disabled button can't take it.
                         HStack(spacing: 24) {
-                            Button { playback.setQueue(shown) } label: { Label("Play", systemImage: "play.fill") }
+                            Button { play(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
                                 .focused($playFocused)
-                            Button { playback.setQueue(shown.shuffled()) } label: { ShuffleLabel() }
+                            Button { play(shuffled: true) } label: { ShuffleLabel() }
                         }
                         .buttonStyle(.glass)
-                        .disabled(shown.isEmpty)
                         // Filters only for the kinds this artist has; the sort sticks between artists.
                         HStack(spacing: 16) {
                             if kinds.count > 2 {
@@ -69,6 +72,19 @@ struct ArtistView: View {
             if artist == nil {
                 do { artist = try await client.artist(artistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription }; return }
             }
+            if !landed {
+                // Arriving, focus goes to Play. It has to be asked for: the page was empty when
+                // it was pushed, so focus stayed behind on the tab bar.
+                landed = true
+                Task {
+                    try? await Task.sleep(for: .milliseconds(200))  // the header is drawn
+                    playFocused = true
+                    // Once more, for a page opened from Now Playing: its cover is still closing
+                    // at the first try, and focus can't come in under it.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    if !playFocused { playFocused = true }
+                }
+            }
             // Again after leaving mid-read (an album opened at once), or Play would stay off for good.
             guard songs.isEmpty, let ids = artist?.album.map(\.id) else { return }
             let all = await withTaskGroup(of: (String, [Song]).self) { group in
@@ -86,12 +102,19 @@ struct ArtistView: View {
             }
             guard !Task.isCancelled else { return }
             songs = all
-            if fromNowPlaying, !landed {  // Play is on now that the songs are here
-                landed = true
-                try? await Task.sleep(for: .milliseconds(300))
-                playFocused = true
+            loaded = true
+            if let wanted {
+                self.wanted = nil
+                play(shuffled: wanted)
             }
         }
+    }
+
+    /// The albums shown, in their order, or mixed.
+    private func play(shuffled: Bool) {
+        guard loaded else { return wanted = shuffled }
+        let shown = sort.sorted(artist?.album.filter(kind.includes) ?? []).flatMap { songs[$0.id] ?? [] }
+        playback.setQueue(shuffled ? shown.shuffled() : shown)
     }
 }
 
