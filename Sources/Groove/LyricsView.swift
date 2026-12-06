@@ -64,16 +64,72 @@ struct LyricsView: View {
     }
 }
 
-/// Lyrics without timings: just the words, to scroll through with the remote.
+/// Lyrics without timings, in the same hand as the synced ones: big and bold, the part being
+/// read bright and the rest dim. tvOS scrolls by moving focus, so the words are cut into pieces
+/// a few lines long, each of which takes focus: up and down read through the song.
 struct PlainLyricsView: View {
     let lyrics: Lyrics
+    /// A piece has focus: someone is reading, and Now Playing keeps its controls up meanwhile
+    /// (hidden, up and down would only bring them back, and the place would be lost).
+    @Binding var reading: Bool
+    @FocusState private var focused: Int?
 
     var body: some View {
-        ScrollView {
-            Text(lyrics.lines.map(\.text).joined(separator: "\n"))
-                .font(.title2.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focusable()
+        let pieces = Self.pieces(lyrics.lines.map(\.text))
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: geo.size.height / 6)
+                    ForEach(pieces.indices, id: \.self) { index in
+                        Text(pieces[index].text)
+                            .font(.system(size: 46, weight: .bold))
+                            .lineSpacing(12)
+                            .foregroundStyle(.white.opacity(focused == index || focused == nil && index == 0 ? 1 : 0.4))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, index == 0 ? 0 : pieces[index].opensVerse ? 56 : 12)
+                            .focusable()
+                            .focused($focused, equals: index)
+                            .focusEffectDisabled()
+                            .animation(.easeOut(duration: 0.25), value: focused)
+                    }
+                    Color.clear.frame(height: geo.size.height / 2)
+                }
+            }
         }
+        .focusSection()
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
+                                     .init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .onChange(of: focused) { reading = focused != nil }
+        .onDisappear { reading = false }
+    }
+
+    struct Piece: Equatable {
+        var text: String
+        /// After a blank line in the lyrics: set a little apart from the piece before.
+        var opensVerse: Bool
+    }
+
+    /// The lines in pieces of at most four, a new one at each blank line (a verse).
+    nonisolated static func pieces(_ lines: [String]) -> [Piece] {
+        var pieces: [Piece] = [], current: [String] = [], opens = false
+        func close() {
+            if !current.isEmpty { pieces.append(Piece(text: current.joined(separator: "\n"), opensVerse: opens)) }
+            current = []
+        }
+        for line in lines.map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            if line.isEmpty {
+                close()
+                opens = true
+            } else {
+                if current.count == 4 {
+                    close()
+                    opens = false
+                }
+                current.append(line)
+            }
+        }
+        close()
+        return pieces
     }
 }

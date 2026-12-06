@@ -18,6 +18,8 @@ struct NowPlayingView: View {
     @FocusState private var timelineFocused: Bool
     @FocusState private var heartFocused: Bool
     @State private var queuesSeen = 0
+    /// Focus is in the plain lyrics: the controls stay up while they are read.
+    @State private var readingLyrics = false
 
     enum Panel: String { case lyrics, upNext, audio, none }
 
@@ -67,7 +69,7 @@ struct NowPlayingView: View {
         .background { RemoteActivity(swallow: idle, touched: wake, nudged: keepAwake) }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
-            guard !Task.isCancelled, playback.isPlaying else { return }
+            guard !Task.isCancelled, playback.isPlaying, !readingLyrics else { return }
             idle = true
         }
         // Pausing (the listener's, not the engine's gap between songs) shows the controls. Sound
@@ -76,6 +78,7 @@ struct NowPlayingView: View {
         // leave them up for good, and the next song must not bring them back.
         .onChange(of: playback.wantsPlay) { if !playback.wantsPlay { wake() } }
         .onChange(of: playback.isPlaying) { if playback.isPlaying { lastActivity = Date() } }
+        .onChange(of: readingLyrics) { lastActivity = Date() }  // done reading: the idle wait starts over
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
         // past this tab leaves focus in the tab bar.)
         .task(id: playback.queueStarts) {
@@ -110,7 +113,7 @@ struct NowPlayingView: View {
                 if lyrics.hasSynced, let synced = lyrics.lyrics {
                     LyricsView(lyrics: synced).id(lyrics.lyricsId)
                 } else if let plain = lyrics.lyrics {
-                    PlainLyricsView(lyrics: plain).id(lyrics.lyricsId)
+                    PlainLyricsView(lyrics: plain, reading: $readingLyrics).id(lyrics.lyricsId)
                 }
             }
             .opacity(lyrics.loading ? 0 : 1)

@@ -46,8 +46,15 @@ final class LyricsModel {
             if Self.order.count > 20 { Self.cache.removeValue(forKey: Self.order.removeFirst()) }
         }
         guard songId == song.id else { return }  // the song changed while this looked
+        #if DEBUG
+        // GROOVE_TEST_PLAIN_LYRICS: the lyrics without their timings, to try the plain view.
+        let plain = ProcessInfo.processInfo.environment["GROOVE_TEST_PLAIN_LYRICS"] != nil
+        #else
+        let plain = false
+        #endif
+        let shown = plain ? found.map { Lyrics(synced: false, lines: $0.lines.map { LyricLine(startMs: nil, text: $0.text) }) } : found
         withAnimation(.smooth) {
-            lyrics = found?.trimmingShortPauses()
+            lyrics = shown?.trimmingShortPauses()
             lyricsId = song.id
             loading = false
         }
