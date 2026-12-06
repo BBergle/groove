@@ -27,7 +27,7 @@ final class Account {
         }
         /// Under the name in Settings: where it is and who's signed in.
         var detail: String {
-            kind == .plex ? "Plex · " + user : (Account.parse(address)?.host() ?? address) + " · " + user
+            [kind == .plex ? "Plex" : Account.parse(address)?.host() ?? address, user].filter { !$0.isEmpty }.joined(separator: " · ")
         }
         var kindName: String { kind == .plex ? "Plex" : "Navidrome" }
 
@@ -85,7 +85,8 @@ final class Account {
     /// Names "your library" (hidden artists, pins): the first server the library was made with.
     var libraryKey: String? { client == nil ? nil : defaults.string(forKey: Keys.library) }
 
-    private var allServers: [Server] {
+    /// Every server signed in, for Settings (with the test server in debug runs).
+    var allServers: [Server] {
         #if DEBUG
         if let testServer { return servers + [testServer] }
         #endif
@@ -128,6 +129,9 @@ final class Account {
     }
 
     func signOut(_ server: Server) {
+        #if DEBUG
+        if testServer?.key == server.key { testServer = nil }
+        #endif
         servers.removeAll { $0.key == server.key }
         setHidden(server, false)
         if preferred == server.key { preferred = nil }

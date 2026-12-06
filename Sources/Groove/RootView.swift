@@ -87,7 +87,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 56) {
                 group("Servers", footer: "Groove joins your servers into one library. A song on more than one plays from the copy chosen below; likes go to every copy. A hidden server's music stays out of Groove until you show it again.") {
-                    ForEach(account.servers) { server in
+                    ForEach(account.allServers) { server in
                         Button { chosen = server } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -112,9 +112,9 @@ struct SettingsView: View {
                            options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
                     Choice("Download Ahead", selection: $playback.downloadAhead,
                            options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
-                    if account.servers.count > 1 {
+                    if account.allServers.count > 1 {
                         Choice("On Several Servers", selection: $account.preferred,
-                               options: [(nil, "Highest Quality")] + account.servers.map { ($0.key, "Prefer " + $0.name) })
+                               options: [(nil, "Highest Quality")] + account.allServers.map { ($0.key, "Prefer " + $0.name) })
                     }
                 }
             }
@@ -126,7 +126,7 @@ struct SettingsView: View {
         .confirmationDialog(chosen?.name ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }), presenting: chosen) { server in
             if account.isHidden(server) {
                 Button("Show in Library") { account.setHidden(server, false) }
-            } else if account.servers.filter({ !account.isHidden($0) }).count > 1 {
+            } else if account.shownServers.count > 1 {
                 Button("Hide from Library") { account.setHidden(server, true) }
             }
             Button("Sign Out", role: .destructive) { account.signOut(server) }
