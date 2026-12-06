@@ -37,6 +37,9 @@ struct AlbumMenu: View {
                systemImage: actions.isStarred(album) ? "heart.slash" : "heart") { actions.toggleStar(album) }
         Button("Add to Playlist…", systemImage: "text.badge.plus") { withSongs { actions.adding = $0 } }
         PinButton(pin: Pin(album))
+        if let artistId = album.artistId {
+            NavigationLink(value: Route.artist(artistId)) { Label("Go to Artist", systemImage: "music.mic") }
+        }
     }
 
     /// The album's songs (album tiles come from lists that do not carry them).
