@@ -79,7 +79,8 @@ enum AudioSession {
             maximumChannels: session.maximumOutputNumberOfChannels,
             portName: port?.portName ?? "None",
             portType: port?.portType.rawValue ?? "",
-            channelLabels: port?.channels?.map { label($0.channelLabel) } ?? [],
+            // Unnamed channels (a receiver can report dozens) are left out, or the panel grows off screen.
+            channelLabels: port?.channels?.compactMap { label($0.channelLabel) } ?? [],
             spatialAudio: port?.isSpatialAudioEnabled ?? false,
             renderingMode: renderingName(session.renderingMode),
             latencyMs: Int((session.outputLatency * 1000).rounded()))
@@ -97,7 +98,7 @@ enum AudioSession {
         }
     }
 
-    private static func label(_ label: AudioChannelLabel) -> String {
+    private static func label(_ label: AudioChannelLabel) -> String? {
         switch label {
         case kAudioChannelLabel_Left: "L"
         case kAudioChannelLabel_Right: "R"
@@ -109,6 +110,7 @@ enum AudioSession {
         case kAudioChannelLabel_RearSurroundRight: "Rrs"
         case kAudioChannelLabel_LeftSurroundDirect: "Lsd"
         case kAudioChannelLabel_RightSurroundDirect: "Rsd"
+        case kAudioChannelLabel_Unknown, kAudioChannelLabel_Unused: nil
         default: "\(label)"
         }
     }
