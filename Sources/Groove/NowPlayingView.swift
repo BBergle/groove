@@ -153,8 +153,8 @@ struct NowPlayingView: View {
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
 }
 
-/// The cover's colors, flowing slowly like a lava lamp: the mesh's middle point roams and
-/// the edge midpoints slide along their edges, each on its own blend of slow waves with
+/// The cover's colors, flowing slowly like a lava lamp: the mesh's middle point roams most of the
+/// screen and the edge midpoints slide most of the way along their edges, each on its own blend of slow waves with
 /// unrelated periods, so the pattern never visibly repeats. Dimmed a touch so white text reads
 /// over it.
 private struct Background: View {
@@ -164,19 +164,21 @@ private struct Background: View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             MeshGradient(width: 3, height: 3, points: [
-                [0, 0], [Float(0.5 + 0.25 * wave(t, 3)), 0], [1, 0],
-                [0, Float(0.5 + 0.25 * wave(t, 5))], [Float(0.5 + 0.22 * wave(t, 1)), Float(0.5 + 0.22 * wave(t, 2))],
-                [1, Float(0.5 + 0.25 * wave(t, 6))],
-                [0, 1], [Float(0.5 + 0.25 * wave(t, 4)), 1], [1, 1],
+                [0, 0], [Float(0.5 + 0.35 * wave(t, 3)), 0], [1, 0],
+                [0, Float(0.5 + 0.35 * wave(t, 5))], [Float(0.5 + 0.38 * wave(t, 1)), Float(0.5 + 0.38 * wave(t, 2))],
+                [1, Float(0.5 + 0.35 * wave(t, 6))],
+                [0, 1], [Float(0.5 + 0.35 * wave(t, 4)), 1], [1, 1],
             ], colors: palette)
             .overlay(Color.black.opacity(0.15))
         }
     }
 
-    /// -1...1, slow: two sines with periods between about 20 and 60 seconds that never line up.
+    /// -1...1, slow: two sines with periods between about 30 and 90 seconds that never line up,
+    /// so a color takes the better part of a minute to cross the screen.
     private func wave(_ t: Double, _ seed: Double) -> Double {
         let f = seed / 6
-        return (sin(t * (0.16 + 0.12 * f) + seed * 2.3) + sin(t * (0.1 + 0.07 * f) + seed * 5.1)) / 2
+        // Mostly the first wave, so it swings all the way across; the second keeps it irregular.
+        return 0.75 * sin(t * (0.12 + 0.08 * f) + seed * 2.3) + 0.25 * sin(t * (0.07 + 0.05 * f) + seed * 5.1)
     }
 
     /// The strongest color in the middle, the other five around it (two of them twice, never
