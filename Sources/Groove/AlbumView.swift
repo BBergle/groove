@@ -37,7 +37,7 @@ struct AlbumView: View {
         .background { Background(colors: colors, dim: 0.35).ignoresSafeArea() }
         .task {
             guard album == nil, let client = account.client else { return }
-            do { album = try await client.album(albumId) } catch { self.error = error.localizedDescription }
+            do { album = try await client.album(albumId) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             guard let cover = album?.coverArt else { return }
             let found = await CoverPalette.colors(cover, client: client)
             withAnimation(.easeInOut(duration: 1.2)) { colors = found }

@@ -5,13 +5,14 @@ struct UpNextView: View {
     @Environment(Playback.self) private var playback
 
     var body: some View {
+        let upNext = playback.upNext
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 Text("Up Next").font(.title3.bold())
-                if playback.upNext.isEmpty {
+                if upNext.isEmpty {
                     Text("Nothing else is queued.").foregroundStyle(.secondary)
                 }
-                ForEach(playback.upNext) { entry in
+                ForEach(upNext) { entry in
                     Button { playback.jump(to: entry) } label: {
                         HStack(spacing: 20) {
                             CoverImage(coverId: entry.song.coverArt, size: 70)

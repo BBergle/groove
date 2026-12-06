@@ -258,9 +258,11 @@ private struct IconButtonStyle: ButtonStyle {
 struct Background: View {
     let colors: [Color]
     var dim = 0.15
+    @Environment(\.coveredByNowPlaying) private var covered
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+        // A page under Now Playing isn't seen: its background rests rather than draw 30 unseen frames a second.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: covered)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: palette)
                 .overlay(Color.black.opacity(dim))
@@ -270,7 +272,7 @@ struct Background: View {
     /// The mesh at time `t`. The middle point wanders over most of the screen; the edge points
     /// follow it (with a little drift of their own), so no patch of the mesh ever folds over. A
     /// fold shows as a sharp crease, the background going suddenly unblurred.
-    static func points(at t: Double) -> [SIMD2<Float>] {
+    nonisolated static func points(at t: Double) -> [SIMD2<Float>] {
         let cx = 0.5 + 0.32 * wave(t, 1), cy = 0.5 + 0.32 * wave(t, 2)
         func edge(_ center: Double, _ seed: Double) -> Float { Float(0.1 + 0.8 * center + 0.08 * wave(t, seed)) }
         return [
@@ -282,7 +284,7 @@ struct Background: View {
 
     /// -1...1, slow: two sines with periods between about 30 and 90 seconds that never line up,
     /// so a color takes the better part of a minute to cross the screen.
-    private static func wave(_ t: Double, _ seed: Double) -> Double {
+    nonisolated private static func wave(_ t: Double, _ seed: Double) -> Double {
         let f = seed / 6
         // Mostly the first wave, so it swings all the way across; the second keeps it irregular.
         return 0.75 * sin(t * (0.12 + 0.08 * f) + seed * 2.3) + 0.25 * sin(t * (0.07 + 0.05 * f) + seed * 5.1)

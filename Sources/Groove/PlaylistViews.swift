@@ -54,7 +54,7 @@ struct PlaylistsGrid: View {
 
     private func load() async {
         guard let client = account.libraryClient else { return }
-        do { playlists = try await client.playlists() } catch { self.error = error.localizedDescription }
+        do { playlists = try await client.playlists() } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
     private func run(_ change: () async throws -> Void) async {
@@ -113,7 +113,7 @@ struct PlaylistView: View {
         .background { Background(colors: colors, dim: 0.35).ignoresSafeArea() }
         .task(id: actions.playlistsChanged) {
             guard let client = account.client else { return }
-            do { playlist = try await client.playlist(playlistId) } catch { self.error = error.localizedDescription }
+            do { playlist = try await client.playlist(playlistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             guard colors == CoverPalette.quiet, let cover = playlist?.coverArt else { return }
             let found = await CoverPalette.colors(cover, client: client)
             withAnimation(.easeInOut(duration: 1.2)) { colors = found }
@@ -156,7 +156,7 @@ struct LikedView: View {
         }
         .task(id: actions.likesChanged) {
             guard let client = account.libraryClient else { return }
-            do { starred = try await client.starred() } catch { self.error = error.localizedDescription }
+            do { starred = try await client.starred() } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }
 }

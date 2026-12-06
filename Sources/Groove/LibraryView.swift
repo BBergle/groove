@@ -87,6 +87,9 @@ struct AlbumsGrid: View {
     @State private var albums: [Album] = []
     @State private var offset = 0
     @State private var done = false
+    @State private var loading = false
+    /// Goes up when the grid starts over, so a page still on its way for the old one is dropped.
+    @State private var round = 0
     @State private var error: String?
     private let page = 60
 
@@ -98,26 +101,35 @@ struct AlbumsGrid: View {
             }
         }
         .task(id: library.hiddenArtistIds) {
+            round += 1
             albums = []
             offset = 0
             done = false
+            loading = false
             await loadMore()
         }
         if let error { Text(error).foregroundStyle(.secondary) }
     }
 
     /// Loads pages until one adds something, so a page of hidden albums doesn't stall the grid.
+    /// One at a time: the last tile showing again mid-load asked for the same page twice, and the
+    /// page after it was then skipped.
     private func loadMore() async {
-        guard let client = account.libraryClient else { return }
+        guard !loading, let client = account.libraryClient else { return }
+        let mine = round
+        loading = true
+        defer { if mine == round { loading = false } }
         let before = albums.count
         while !done && albums.count == before {
             do {
                 let more = try await client.albumList(.alphabetical, size: page, offset: offset)
+                guard mine == round else { return }
+                error = nil
                 offset += more.count
                 albums += more.filter { new in library.includes(new) && !albums.contains { $0.id == new.id } }
                 done = more.count < page
             } catch {
-                self.error = error.localizedDescription
+                if !Task.isCancelled { self.error = error.localizedDescription }
                 return
             }
         }
@@ -134,6 +146,8 @@ struct SongsList: View {
     @State private var offset = 0
     @State private var done = false
     @State private var loading = false
+    /// Goes up when the list starts over, so a page still on its way for the old one is dropped.
+    @State private var round = 0
     @State private var error: String?
     private let page = 200
 
@@ -154,7 +168,8 @@ struct SongsList: View {
             if let error { Text(error).foregroundStyle(.secondary) }
         }
         .task(id: library.hiddenArtistIds) {
-            songs = []; offset = 0; done = false
+            round += 1
+            songs = []; offset = 0; done = false; loading = false
             await loadMore()
         }
     }
@@ -162,17 +177,20 @@ struct SongsList: View {
     /// Loads pages until one adds something, so a page of hidden artists doesn't stall the list.
     private func loadMore() async {
         guard !loading, let client = account.libraryClient else { return }
+        let mine = round
         loading = true
-        defer { loading = false }
+        defer { if mine == round { loading = false } }
         let before = songs.count
         while !done && songs.count == before {
             do {
                 let more = try await client.songs(offset: offset, count: page)
+                guard mine == round else { return }
+                error = nil
                 offset += more.count
                 songs += more.filter { $0.isStarred || library.includes($0.artistId) }
                 done = more.count < page
             } catch {
-                self.error = error.localizedDescription
+                if !Task.isCancelled { self.error = error.localizedDescription }
                 return
             }
         }
@@ -198,7 +216,7 @@ struct LikedAlbumsGrid: View {
         }
         .task(id: actions.likesChanged) {
             guard let client = account.libraryClient else { return }
-            do { albums = try await client.starred().album } catch { self.error = error.localizedDescription }
+            do { albums = try await client.starred().album } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
         if let error { Text(error).foregroundStyle(.secondary) }
     }
@@ -216,7 +234,7 @@ struct ArtistsGrid: View {
         }
         .task {
             guard artists.isEmpty, let client = account.libraryClient else { return }
-            do { artists = try await client.artists() } catch { self.error = error.localizedDescription }
+            do { artists = try await client.artists() } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
         if let error { Text(error).foregroundStyle(.secondary) }
     }

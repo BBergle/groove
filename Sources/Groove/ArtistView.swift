@@ -64,7 +64,7 @@ struct ArtistView: View {
         }
         .task {
             guard artist == nil, let client = account.client else { return }
-            do { artist = try await client.artist(artistId) } catch { self.error = error.localizedDescription; return }
+            do { artist = try await client.artist(artistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription }; return }
             songs = await withTaskGroup(of: (String, [Song]).self) { group in
                 for album in artist?.album ?? [] { group.addTask { (album.id, (try? await client.album(album.id))?.song ?? []) } }
                 var all: [String: [Song]] = [:]

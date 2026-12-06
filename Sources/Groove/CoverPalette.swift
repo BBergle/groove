@@ -1,5 +1,4 @@
 import CoreGraphics
-import ImageIO
 import SwiftUI
 
 /// Four colors from a cover for the Now Playing background, as vivid as the cover allows.
@@ -13,14 +12,9 @@ enum CoverPalette {
 
     static func colors(_ coverId: String, client: any MusicServer) async -> [Color] {
         if let known = cache[coverId] { return known }
-        let url = client.coverURL(coverId, size: 300)
-        let found = await Task.detached { () -> [Color]? in
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-            return pick(image)
-        }.value
-        let colors = found ?? quiet
+        // The small cover the lists show, from the cover cache: usually no request at all.
+        guard let image = await CoverCache.shared.image(coverId, pixels: 200, client: client)?.cgImage,
+              let colors = pick(image) else { return quiet }  // not remembered: the cover may come next time
         cache[coverId] = colors
         return colors
     }

@@ -15,6 +15,9 @@ final class CoverCache: @unchecked Sendable {  // NSCache and FileManager are th
         folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("covers")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         memory.countLimit = 500
+        // Decoded covers are big (4 MB at 1000 pixels): a long scroll through the library must not
+        // hold a gigabyte of them while music plays.
+        memory.totalCostLimit = 300 * 1024 * 1024
     }
 
     /// Already decoded, for drawing a cover in its first frame.
@@ -25,15 +28,20 @@ final class CoverCache: @unchecked Sendable {  // NSCache and FileManager are th
         let key = Self.key(id, pixels)
         if let hit = memory.object(forKey: key as NSString) { return hit }
         let file = folder.appendingPathComponent(key)
-        var data = try? Data(contentsOf: file)
+        let saved = try? Data(contentsOf: file)
+        var data = saved
         if data == nil {
             guard let (fetched, response) = try? await URLSession.shared.data(from: client.coverURL(id, size: pixels)),
                   (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            try? fetched.write(to: file, options: .atomic)
             data = fetched
         }
-        guard let data, let image = Self.decode(data, pixels: pixels) else { return nil }
-        memory.setObject(image, forKey: key as NSString)
+        // Only a picture is kept: a server's error message saved here would be the cover for good.
+        guard let data, let image = Self.decode(data, pixels: pixels) else {
+            if saved != nil { try? FileManager.default.removeItem(at: file) }
+            return nil
+        }
+        if saved == nil { try? data.write(to: file, options: .atomic) }
+        memory.setObject(image, forKey: key as NSString, cost: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0))
         return image
     }
 

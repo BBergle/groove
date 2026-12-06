@@ -12,9 +12,12 @@ struct TrackList<Extra: View>: View {
     @Environment(\.returnsFromNowPlaying) private var returns
 
     var body: some View {
+        // Album pages with more than one disc head each disc.
+        let discs = numbered && Set(songs.map { $0.discNumber ?? 1 }).count > 1
         LazyVStack(spacing: 6) {
-            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
-                if let disc = discHeading(at: index) {
+            ForEach(songs.indices, id: \.self) { index in
+                let song = songs[index]
+                if discs, let disc = discHeading(at: index) {
                     Text("Disc \(disc)").font(.callout.bold()).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, index == 0 ? 0 : 24)
                 }
@@ -38,9 +41,8 @@ struct TrackList<Extra: View>: View {
         }
     }
 
-    /// On an album page with more than one disc, the disc number where a new disc starts.
+    /// The disc number where a new disc starts.
     private func discHeading(at index: Int) -> Int? {
-        guard numbered, Set(songs.map { $0.discNumber ?? 1 }).count > 1 else { return nil }
         let disc = songs[index].discNumber ?? 1
         return index == 0 || (songs[index - 1].discNumber ?? 1) != disc ? disc : nil
     }

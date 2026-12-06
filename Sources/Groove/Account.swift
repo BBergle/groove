@@ -72,10 +72,12 @@ final class Account {
     private func merged(only: String?) -> (any MusicServer)? {
         let all = allServers
         guard !all.isEmpty else { return nil }
-        let members = all.compactMap { server in
-            server.client.map { MergedServer.Member(tag: server.tag, name: server.name, client: $0, profile: profiles[server.key],
-                                                    hidden: hidden.contains(server.key) || (only != nil && only != server.key),
-                                                    local: MergedServer.isLocal(server.plex?.url ?? Account.parse(server.address))) }
+        let members = all.compactMap { server -> MergedServer.Member? in
+            guard let client = server.client else { return nil }
+            let key = client.key  // the server's key, without making its client again for each use
+            return MergedServer.Member(tag: server.tag, name: server.name, client: client, profile: profiles[key],
+                                       hidden: hidden.contains(key) || (only != nil && only != key),
+                                       local: MergedServer.isLocal(server.plex?.url ?? Account.parse(server.address)))
         }
         return MergedServer(members: members, preferred: preferred)
     }

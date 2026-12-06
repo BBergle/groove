@@ -35,6 +35,7 @@ struct RootView: View {
             }
         }
         .environment(\.returnsFromNowPlaying, returns)
+        .environment(\.coveredByNowPlaying, nowPlaying)
         // Drawn once under black at launch, then Home.
         .overlay { if !warmed { Color.black.ignoresSafeArea() } }
         .task {
@@ -103,6 +104,8 @@ struct SongBatch: Identifiable {
 extension EnvironmentValues {
     /// Goes up each time Menu on Now Playing goes back to where the song was picked.
     @Entry var returnsFromNowPlaying = 0
+    /// Now Playing is over the pages (their animated backgrounds rest).
+    @Entry var coveredByNowPlaying = false
 }
 
 /// Calls `pressed` when the center button is clicked on a tab. SwiftUI's TabView doesn't report a

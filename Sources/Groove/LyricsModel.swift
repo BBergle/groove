@@ -11,8 +11,10 @@ final class LyricsModel {
     private(set) var lyricsId: String?
     private(set) var loading = false
 
-    @ObservationIgnored private var cache: [String: Lyrics?] = [:]
-    @ObservationIgnored private var order: [String] = []
+    /// Shared: Now Playing makes a new model each time it opens, and must not look the same
+    /// song up again (LRCLIB takes a second or two).
+    private static var cache: [String: Lyrics?] = [:]
+    private static var order: [String] = []
 
     var hasSynced: Bool { lyrics?.synced == true }
     var hasAny: Bool { lyrics.map { !$0.isEmpty } ?? false }
@@ -22,7 +24,7 @@ final class LyricsModel {
         guard song.id != songId else { return }
         songId = song.id
         let found: Lyrics?
-        if let known = cache[song.id] {
+        if let known = Self.cache[song.id] {
             found = known
         } else {
             withAnimation(.easeOut(duration: 0.2)) { loading = true }
@@ -37,9 +39,9 @@ final class LyricsModel {
                 if songId == song.id { songId = nil; loading = false }  // so the next look tries again
                 return
             }
-            cache[song.id] = found
-            order.append(song.id)
-            if order.count > 20 { cache.removeValue(forKey: order.removeFirst()) }
+            Self.cache[song.id] = found
+            Self.order.append(song.id)
+            if Self.order.count > 20 { Self.cache.removeValue(forKey: Self.order.removeFirst()) }
         }
         guard songId == song.id else { return }  // the song changed while this looked
         withAnimation(.smooth) {

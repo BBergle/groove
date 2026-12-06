@@ -3,11 +3,13 @@ import SwiftUI
 /// Synced lyrics, Apple Music style: the line being sung stays a third of the way down, bright
 /// and full size; the others are dimmer and smaller, and everything glides when the line changes.
 struct LyricsView: View {
-    @Environment(Playback.self) private var playback
     let lyrics: Lyrics
+    /// The line being sung. `LineFollower` keeps it, so the lines are laid out again when the line
+    /// changes, not ten times a second with the playing position.
+    @State private var active: Int?
+    @State private var placed = false
 
     var body: some View {
-        let active = lyrics.lineIndex(at: playback.positionMs)
         GeometryReader { geo in
             ScrollViewReader { scroller in
                 ScrollView {
@@ -23,15 +25,30 @@ struct LyricsView: View {
                 .scrollDisabled(true)
                 .onChange(of: active) { _, line in
                     guard let line else { return }
-                    withAnimation(.spring(duration: 0.6, bounce: 0.15)) {
+                    // Opened mid-song, the lyrics start at the line being sung; after that they glide.
+                    withAnimation(placed ? .spring(duration: 0.6, bounce: 0.15) : nil) {
                         scroller.scrollTo(line, anchor: UnitPoint(x: 0, y: 1.0 / 3))
                     }
+                    placed = true
                 }
             }
         }
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
+        .background { LineFollower(lyrics: lyrics, active: $active) }
+    }
+
+    /// Reads the playing position, which changes ten times a second, so `LyricsView` needn't.
+    private struct LineFollower: View {
+        @Environment(Playback.self) private var playback
+        let lyrics: Lyrics
+        @Binding var active: Int?
+
+        var body: some View {
+            let line = lyrics.lineIndex(at: playback.positionMs)
+            Color.clear.onChange(of: line, initial: true) { active = line }
+        }
     }
 
     private func row(_ line: LyricLine, index: Int, active: Int?) -> some View {
