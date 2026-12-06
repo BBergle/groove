@@ -90,10 +90,12 @@ struct SettingsView: View {
                 Section {
                     Choice("Between Albums", selection: $playback.crossfadeSeconds,
                            options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
+                    Choice("Download Ahead", selection: $playback.downloadAhead,
+                           options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Songs from the same album always play gaplessly.")
+                    Text("Songs from the same album always play gaplessly. Each song is downloaded whole before it plays; Download Ahead readies more of what's coming, for a slow or busy network.")
                 }
                 Section {
                     LabeledContent("Server", value: account.serverAddress)

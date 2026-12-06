@@ -46,6 +46,14 @@ final class Playback {
             sendNext()
         }
     }
+    /// How many upcoming songs to have downloaded (whole) before they play. Settings.
+    var downloadAhead: Int = max(1, UserDefaults.standard.integer(forKey: "download.ahead")) {
+        didSet {
+            UserDefaults.standard.set(downloadAhead, forKey: "download.ahead")
+            sendNext()
+        }
+    }
+
     /// Upcoming songs in a random order (the song playing stays put); off puts the order back.
     private(set) var shuffle = false
     var repeatMode = RepeatMode.off { didSet { sendNext() } }
@@ -68,6 +76,7 @@ final class Playback {
     @ObservationIgnored private var unshuffled: [QueueEntry]?
     /// Repeat one: the song playing again, under a fresh entry so the engine sees a new track.
     @ObservationIgnored private var again: QueueEntry?
+    @ObservationIgnored private var downloading: Task<Void, Never>?
 
     init() {
         AudioSession.configure()
@@ -270,6 +279,7 @@ final class Playback {
             return
         }
         let keep = keepIds
+        prefetch(keep: keep)
         if let cover = following.song.coverArt {  // so Now Playing has the next cover at once
             Task { _ = await CoverCache.shared.image(cover, pixels: 1000, client: client) }
         }
@@ -319,9 +329,28 @@ final class Playback {
         return seconds > 0 && !sameAlbum ? .crossfade(track, seconds: seconds) : .ready(track)
     }
 
-    /// The songs eviction must not delete: the one playing and the next.
+    /// The songs after the next one, as many as Download Ahead says, one after another.
+    private var upcoming: [Song] {
+        guard downloadAhead > 1, queue.indices.contains(index + 2) else { return [] }
+        return Array(queue[(index + 2)..<min(queue.count, index + 1 + downloadAhead)]).map(\.song)
+    }
+
+    private func prefetch(keep: Set<String>) {
+        downloading?.cancel()
+        guard let client else { return }
+        let songs = upcoming
+        downloading = Task {
+            for song in songs where !Task.isCancelled {
+                _ = try? await TrackLoader.shared.file(for: song, client: client, keep: keep)
+            }
+        }
+    }
+
+    /// The songs eviction must not delete: the one playing, the next, and those downloaded ahead.
+    // ponytail: with many hi-res songs ahead the cache can run past its 2 GB until they play.
     private var keepIds: Set<String> {
-        Set([queue[safe: index], queue[safe: index + 1], repeatMode == .all ? queue.first : nil].compactMap { $0?.song.id })
+        Set(([queue[safe: index], queue[safe: index + 1], repeatMode == .all ? queue.first : nil].compactMap { $0?.song })
+            .map(\.id) + upcoming.map(\.id))
     }
 
     /// Follows the engine: position, play state, and the join into the next track.
