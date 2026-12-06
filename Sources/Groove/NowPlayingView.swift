@@ -153,20 +153,30 @@ struct NowPlayingView: View {
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
 }
 
-/// The cover's four colors, drifting slowly, dimmed a touch so white text reads over them.
+/// The cover's four colors, flowing slowly like a lava lamp: the mesh's middle point roams and
+/// the edge midpoints slide along their edges, each on its own blend of slow waves with
+/// unrelated periods, so the pattern never visibly repeats. Dimmed a touch so white text reads
+/// over it.
 private struct Background: View {
     let colors: [Color]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate / 8
+            let t = timeline.date.timeIntervalSinceReferenceDate
             MeshGradient(width: 3, height: 3, points: [
-                [0, 0], [0.5, 0], [1, 0],
-                [0, 0.5], [Float(0.5 + 0.2 * sin(t)), Float(0.5 + 0.2 * cos(t * 0.8))], [1, 0.5],
-                [0, 1], [0.5, 1], [1, 1],
+                [0, 0], [Float(0.5 + 0.25 * wave(t, 3)), 0], [1, 0],
+                [0, Float(0.5 + 0.25 * wave(t, 5))], [Float(0.5 + 0.22 * wave(t, 1)), Float(0.5 + 0.22 * wave(t, 2))],
+                [1, Float(0.5 + 0.25 * wave(t, 6))],
+                [0, 1], [Float(0.5 + 0.25 * wave(t, 4)), 1], [1, 1],
             ], colors: palette)
             .overlay(Color.black.opacity(0.15))
         }
+    }
+
+    /// -1...1, slow: two sines with periods between about 20 and 60 seconds that never line up.
+    private func wave(_ t: Double, _ seed: Double) -> Double {
+        let f = seed / 6
+        return (sin(t * (0.16 + 0.12 * f) + seed * 2.3) + sin(t * (0.1 + 0.07 * f) + seed * 5.1)) / 2
     }
 
     private var palette: [Color] {

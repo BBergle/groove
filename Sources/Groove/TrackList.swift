@@ -50,7 +50,7 @@ struct TrackList<Extra: View>: View {
             if numbered {
                 Text(song.track.map(String.init) ?? "").frame(width: 50, alignment: .trailing).foregroundStyle(.secondary)
             } else {
-                CoverImage(coverId: song.coverArt, size: 60)
+                CoverImage(coverId: song.coverArt, size: 84)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).lineLimit(1)
