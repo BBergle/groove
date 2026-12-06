@@ -9,7 +9,7 @@ final class Account {
     private(set) var restoring = true
 
     var isOcto: Bool { profile?.isOcto ?? false }
-    var serverAddress: String { defaults.string(forKey: Keys.address) ?? "http://192.168.0.103:4533" }
+    var serverAddress: String { defaults.string(forKey: Keys.address) ?? "" }
     var username: String { defaults.string(forKey: Keys.user) ?? "" }
 
     private let defaults = UserDefaults.standard
@@ -55,7 +55,7 @@ final class Account {
 
     private static func rejected(_ error: Error) -> Bool { (error as? SubsonicError) == .wrongPassword }
 
-    /// "192.168.0.103:4533" or a full address; http:// when no scheme is typed.
+    /// "192.168.1.10:4533" or a full address; http:// when no scheme is typed.
     static func parse(_ typed: String) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }

@@ -1,16 +1,39 @@
 # Groove
 
-An Apple Music-style player for [Navidrome](https://www.navidrome.org/) on Apple TV, built for
-the cleanest possible sound to an AV receiver. Personal project; MIT licensed.
+An Apple-native music player for self-hosted music servers. It looks and feels like Apple Music,
+plays your own library bit for bit, and talks to your server directly: no account, no cloud, no
+backend of its own.
+
+Apple TV today; iPhone, iPad and Mac versions are planned. Works with
+[Navidrome](https://www.navidrome.org/) and other Subsonic/OpenSubsonic servers, with more
+self-hosted servers (Plex first) to come. MIT licensed.
+
+![Now Playing with synced lyrics](docs/screenshots/now-playing-lyrics.jpg)
+
+| | |
+|---|---|
+| ![Home](docs/screenshots/home.jpg) | ![Album](docs/screenshots/album.jpg) |
+| ![Library](docs/screenshots/library.jpg) | ![Audio details](docs/screenshots/audio-details.jpg) |
+
+![Now Playing when the remote is put down](docs/screenshots/now-playing.jpg)
 
 ## What it does
 
-- Library (albums, artists, playlists, favorites), search, album/artist/playlist pages,
-  long-press menus (Play Next, Play Later, Favorite, Add to Playlist, Go to Album/Artist).
-- Now Playing with cover-color background, synced lyrics (server, then LRCLIB), Up Next, and an
-  **Audio details** panel showing the file, what Groove plays and what tvOS sends to HDMI.
-- Siri Remote and Control Center, scrobbling to Navidrome (and on to Last.fm/ListenBrainz if the
-  server is set up for it).
+- **Home:** Made for You mixes built on the device from your listening and refreshed every
+  Monday (Weekly Mix, Rediscover, Liked Mix, Deep Cuts), New Releases from your artists,
+  Recently Played, Recently Added and Most Played.
+- **Library:** Liked Songs, albums, artists and playlists. Your library is the artists you add
+  (Add to Library, or add everything on the server at once); Settings can show the whole server
+  instead. Search always covers the whole server.
+- **Now Playing:** the cover's colors drift behind; synced lyrics (from the server, then
+  LRCLIB), Up Next and an **Audio details** panel showing the file, what Groove plays and what
+  the Apple TV sends over HDMI. Left alone, the controls fade away and the cover grows.
+- **Siri Remote:** click left/right on the timeline for the previous/next song, hold to skip
+  10 seconds at a time, slide your thumb to scrub; play/pause anywhere; Control Center and the
+  system Now Playing.
+- Likes for songs and albums, playlists (create, add, remove), long-press menus (Play Next,
+  Play Later, Like, Add to Playlist, Go to Album/Artist), Start Station, Shuffle Library, and
+  scrobbling to the server (and on to Last.fm/ListenBrainz if the server is set up for it).
 
 ## Sound path
 
@@ -41,21 +64,24 @@ inside Dolby MAT and the receiver shows Atmos).
 
 Needs Xcode with the tvOS SDK and `brew install xcodegen`.
 
-- `scripts/check.sh` builds and runs the unit tests (token signing, LRC parsing, and the
-  engine's decoding: gapless joins, conversion quality, 5.1 relabeling).
+- `scripts/check.sh` builds and runs the unit tests (token signing, LRC parsing, cover colors,
+  weekly mix timing, and the engine's decoding: gapless joins, conversion quality, 5.1 relabeling).
 - `scripts/tv.sh sim` builds and launches in the Apple TV simulator; `scripts/sim-signin.sh`
   signs the simulator in (the tvOS keyboard can't paste).
 - `scripts/tv.sh device <id>` builds signed with the Apple team id in `team.local` (gitignored),
   installs and launches on a paired Apple TV (`xcrun devicectl list devices` shows the id).
   Pair once: on the TV, Settings → Remotes and Devices → Remote App and Devices; on the Mac,
-  Xcode → Window → Devices and Simulators.
+  Xcode → Open Developer Tool → Device Hub → + → Pair Nearby Device.
 
 Debug builds also read `GROOVE_TEST_*` launch variables for scripted simulator runs (see
-`Sources/Groove/DebugHooks.swift`).
+`Sources/Groove/DebugHooks.swift`), and `scripts/drive.sh` presses the Siri Remote in the
+simulator and saves screenshots along the way (it made the ones above).
 
 ## Roadmap
 
-1. ReplayGain (optional; off keeps the path bit-for-bit).
-2. Browse and a Radio tab (Home, Start Station and Shuffle Library exist already).
-3. Requests: Lidarr first, later an own small backend container (discovery, request tracking).
-4. Octo server extras (search beyond the library, charts, mixes) as an optional add-on.
+1. iPhone, iPad and Mac versions sharing the same core.
+2. More self-hosted servers behind one common layer, starting with Plex.
+3. Requests: ask for an artist or album from the app (Lidarr first); what you request joins your
+   library.
+4. Discovery mixes tailored to you, made on the device.
+5. ReplayGain (optional; off keeps the path bit-for-bit).
