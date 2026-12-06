@@ -90,6 +90,8 @@ struct AlbumsGrid: View {
     @State private var loading = false
     /// Goes up when the grid starts over, so a page still on its way for the old one is dropped.
     @State private var round = 0
+    /// The hidden artists the grid was read for; nil before the first read.
+    @State private var readFor: Set<String>?
     @State private var error: String?
     private let page = 60
 
@@ -101,6 +103,11 @@ struct AlbumsGrid: View {
             }
         }
         .task(id: library.hiddenArtistIds) {
+            // Only when the library changed. This also runs each time the grid shows again (back
+            // from an album): starting over then emptied the grid, so it lost its place and focus
+            // fell to the list on the left.
+            guard readFor != library.hiddenArtistIds else { return }
+            readFor = library.hiddenArtistIds
             round += 1
             albums = []
             offset = 0
@@ -148,6 +155,8 @@ struct SongsList: View {
     @State private var loading = false
     /// Goes up when the list starts over, so a page still on its way for the old one is dropped.
     @State private var round = 0
+    /// The hidden artists the list was read for; nil before the first read.
+    @State private var readFor: Set<String>?
     @State private var error: String?
     private let page = 200
 
@@ -168,6 +177,9 @@ struct SongsList: View {
             if let error { Text(error).foregroundStyle(.secondary) }
         }
         .task(id: library.hiddenArtistIds) {
+            // Only when the library changed, not each time the list shows again (see AlbumsGrid).
+            guard readFor != library.hiddenArtistIds else { return }
+            readFor = library.hiddenArtistIds
             round += 1
             songs = []; offset = 0; done = false; loading = false
             await loadMore()
