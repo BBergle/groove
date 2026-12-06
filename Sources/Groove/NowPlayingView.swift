@@ -169,11 +169,15 @@ struct NowPlayingView: View {
                 playMode
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble", on: panel == .lyrics) }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
+                    .accessibilityLabel("Lyrics")
                 // The heart sits in the middle, where focus lands coming down from the timeline.
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
+                    .accessibilityLabel(actions.isStarred(song) ? "Unlike" : "Like")
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet", on: panel == .upNext) }
+                    .accessibilityLabel("Up Next")
                 Button { act { toggle(.audio) } } label: { icon("waveform", on: panel == .audio) }
+                    .accessibilityLabel("Audio Details")
             }
             .buttonStyle(IconButtonStyle())
             .font(.title3)
@@ -205,6 +209,7 @@ struct NowPlayingView: View {
                 toggle(ShuffleIcon().frame(width: 48, height: 32), on: on)
             }
         }
+        .accessibilityLabel("Shuffle and Repeat")
     }
 
     private func icon(_ name: String, on: Bool = false) -> some View { toggle(Image(systemName: name), on: on) }
@@ -259,10 +264,12 @@ struct Background: View {
     let colors: [Color]
     var dim = 0.15
     @Environment(\.coveredByNowPlaying) private var covered
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // A page under Now Playing isn't seen: its background rests rather than draw 30 unseen frames a second.
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: covered)) { timeline in
+        // A page under Now Playing isn't seen: its background rests rather than draw 30 unseen
+        // frames a second. With Reduce Motion on it keeps still too.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: covered || reduceMotion)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: palette)
                 .overlay(Color.black.opacity(dim))

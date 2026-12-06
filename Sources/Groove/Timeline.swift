@@ -46,6 +46,8 @@ struct Timeline: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(Plain())
+        .accessibilityLabel("Playback position")
+        .accessibilityValue("\(clock(Int(shown))) of \(clock(Int(playback.duration)))")
         .focused(focus)
         .focusEffectDisabled()
         .background { RemoteArrows(active: focused, click: click, hold: hold,

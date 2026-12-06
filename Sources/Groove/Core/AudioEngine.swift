@@ -103,7 +103,8 @@ final class AudioEngine: @unchecked Sendable {
         for deck in decks { engine.attach(deck.player) }
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            self?.queue.async { self?.recoverFromConfigurationChange() }
+            guard let self else { return }
+            queue.async { self.recoverFromConfigurationChange() }
         }
     }
 
