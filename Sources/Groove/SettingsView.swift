@@ -94,6 +94,7 @@ private struct LibrarySettings: View {
 
 private struct PlaybackSettings: View {
     @Environment(Playback.self) private var playback
+    @AppStorage(LRCLib.offKey) private var lyricsOff = false
 
     var body: some View {
         @Bindable var playback = playback
@@ -103,6 +104,9 @@ private struct PlaybackSettings: View {
                        options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
                 Choice("Download Ahead", selection: $playback.downloadAhead,
                        options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
+            }
+            SettingsGroup(footer: "For a song your server has no lyrics for, Groove asks lrclib.net, a free lyrics library, sending the song's artist, title, album and length. Nothing else Groove does leaves your servers.") {
+                Choice("Lyrics from LRCLIB", selection: $lyricsOff, options: [(false, "On"), (true, "Off")])
             }
         }
     }

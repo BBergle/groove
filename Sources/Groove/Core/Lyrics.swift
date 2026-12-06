@@ -79,8 +79,12 @@ private func lrcTime(_ tag: Substring) -> Int? {
     return minutes * 60_000 + Int((seconds * 1000).rounded())
 }
 
-/// LRCLIB (lrclib.net), the free lyrics library, for songs the server has no lyrics for.
+/// LRCLIB (lrclib.net), the free lyrics library, for songs the server has no lyrics for. The one
+/// thing Groove asks outside your servers: it is sent the song's artist, title, album and length.
 enum LRCLib {
+    /// The setting that turns it off (UserDefaults; on unless set).
+    static let offKey = "lyrics.lrclib.off"
+
     static func find(_ song: Song) async -> Lyrics? {
         var parts = URLComponents(string: "https://lrclib.net/api/get")!
         parts.queryItems = [

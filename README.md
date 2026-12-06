@@ -75,6 +75,14 @@ Recommended Apple TV settings for music (Settings → Video and Audio): Audio Fo
 16-bit), Reduce Loud Sounds **off**, Continuous Audio Connection **off** (otherwise PCM is carried
 inside Dolby MAT and the receiver shows Atmos).
 
+## Privacy
+
+Groove talks to your servers and to nothing else, with one exception you can switch off: for a
+song your server has no lyrics for, it asks [LRCLIB](https://lrclib.net), sending that song's
+artist, title, album and length (Settings → Playback → Lyrics from LRCLIB). Signing in to Plex
+goes through plex.tv, as Plex requires. Your library choices and pins sync through your own
+iCloud.
+
 ## Build and run
 
 Needs Xcode with the tvOS SDK and `brew install xcodegen`.

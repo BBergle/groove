@@ -31,6 +31,8 @@ final class LyricsModel {
             let fromServer = (try? await client.lyrics(for: song, profile: profile)) ?? nil
             if let fromServer, !fromServer.isEmpty {
                 found = fromServer
+            } else if UserDefaults.standard.bool(forKey: LRCLib.offKey) {
+                found = nil  // Settings → Playback → Lyrics from LRCLIB is off
             } else {
                 found = await LRCLib.find(song)
             }
