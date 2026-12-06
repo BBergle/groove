@@ -13,6 +13,7 @@ struct NowPlayingView: View {
     @State private var idle = false
     @State private var lastActivity = Date()
     @FocusState private var timelineFocused: Bool
+    @FocusState private var heartFocused: Bool
     @State private var queuesSeen = 0
 
     enum Panel: String { case lyrics, upNext, audio, none }
@@ -131,16 +132,24 @@ struct NowPlayingView: View {
         VStack(spacing: 14) {
             Timeline(focus: $timelineFocused, activity: wake) { act { playback.toggle() } }
             HStack(spacing: 36) {
-                Spacer()
-                Button { act { actions.toggleStar(song) } } label: { Image(systemName: actions.isStarred(song) ? "heart.fill" : "heart") }
-                Button { act { toggle(.lyrics) } } label: { Image(systemName: "quote.bubble") }
+                Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
+                    .focused($heartFocused)
+                Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
-                Button { act { toggle(.upNext) } } label: { Image(systemName: "list.bullet") }
-                Button { act { toggle(.audio) } } label: { Image(systemName: "waveform") }
+                Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
+                Button { act { toggle(.audio) } } label: { icon("waveform") }
             }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
             .font(.title3)
+            // Down from the full-width timeline lands on the first button; tvOS picked the last.
+            .focusSection()
+            .defaultFocus($heartFocused, true, priority: .userInitiated)
         }
     }
+
+    /// The same size for every symbol, so the circles match.
+    private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 44, height: 44) }
 
     /// A press while the controls are hidden only brings them back.
     private func act(_ action: () -> Void) { if idle { wake() } else { action() } }
