@@ -23,11 +23,11 @@ struct GrooveApp: App {
             .environment(actions)
             .environment(library)
             .task { await account.restore() }
-            .onChange(of: account.client == nil, initial: true) { _, signedOut in
+            .onChange(of: account.revision, initial: true) {
                 playback.client = account.client
                 actions.client = account.client
-                library.server = account.client?.key
-                if signedOut { playback.stop() }
+                library.server = account.libraryKey
+                if account.client == nil { playback.stop() }
             }
         }
     }

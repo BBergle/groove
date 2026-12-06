@@ -25,7 +25,7 @@ struct PlaylistsGrid: View {
             .buttonStyle(.borderless)
             ForEach(playlists) { playlist in
                 NavigationLink(value: Route.playlist(playlist.id)) {
-                    Tile(coverId: playlist.coverArt, title: playlist.name, subtitle: "\(playlist.songCount) songs")
+                    Tile(coverId: playlist.coverArt, title: playlist.name, subtitle: "\(playlist.songCount) songs" + (playlist.server.map { " · " + $0 } ?? ""))
                 }
                 .buttonStyle(.borderless)
                 .contextMenu {

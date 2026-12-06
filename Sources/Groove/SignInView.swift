@@ -8,6 +8,8 @@ struct SignInView: View {
     @State private var password = ""
     @State private var error: String?
     @State private var working = false
+    /// Starts on the kind of server, so Plex is one click away.
+    @FocusState private var focus: Kind?
 
     enum Kind: String, CaseIterable { case navidrome = "Navidrome", plex = "Plex" }
 
@@ -16,18 +18,17 @@ struct SignInView: View {
             Text("Groove").font(.system(size: 96, weight: .bold))
             HStack(spacing: 16) {
                 ForEach(Kind.allCases, id: \.self) { choice in
-                    Button(choice.rawValue) { kind = choice }.buttonStyle(ChipStyle(selected: choice == kind))
+                    Button(choice.rawValue) { kind = choice }
+                        .buttonStyle(ChipStyle(selected: choice == kind))
+                        .focused($focus, equals: choice)
                 }
             }
             .focusSection()
+            .defaultFocus($focus, kind, priority: .userInitiated)
             switch kind {
             case .navidrome: navidrome
             case .plex: PlexSignIn()
             }
-        }
-        .onAppear {
-            if address.isEmpty { address = account.serverAddress }
-            if user.isEmpty { user = account.username }
         }
     }
 

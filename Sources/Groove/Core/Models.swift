@@ -141,6 +141,8 @@ struct Playlist: Decodable, Hashable, Identifiable, Sendable {
     var readonly: Bool
     /// Filled by getPlaylist only.
     var entry: [Song]
+    /// Which server it's on, when there are several.
+    var server: String?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)

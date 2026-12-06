@@ -31,15 +31,18 @@ final class MyLibrary {
     func includes(_ artistId: String?) -> Bool { Self.includes(artistId, hidden: hiddenArtistIds) }
     func includes(_ album: Album) -> Bool { Self.includes(album, hidden: hiddenArtistIds) }
 
+    /// An artist on several servers has an id per copy ("a|b"); hiding them hides every copy.
     nonisolated static func includes(_ artistId: String?, hidden: Set<String>) -> Bool {
-        artistId.map { !hidden.contains($0) } ?? true
+        guard let artistId else { return true }
+        return !artistId.split(separator: "|").contains { hidden.contains(String($0)) }
     }
     nonisolated static func includes(_ album: Album, hidden: Set<String>) -> Bool {
         album.starred != nil || includes(album.artistId, hidden: hidden)
     }
 
     func toggle(_ artistId: String) {
-        if hiddenArtistIds.contains(artistId) { hiddenArtistIds.remove(artistId) } else { hiddenArtistIds.insert(artistId) }
+        let copies = artistId.split(separator: "|").map(String.init)
+        if includes(artistId) { hiddenArtistIds.formUnion(copies) } else { hiddenArtistIds.subtract(copies) }
         save()
     }
 

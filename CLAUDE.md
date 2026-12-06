@@ -5,8 +5,8 @@ Apple Music, plays the library bit for bit, and talks to the server directly. Th
 account, no cloud and no backend of its own.
 
 - **Today:** a tvOS 26 app (SwiftUI, Swift 6 strict concurrency, XcodeGen) for
-  Navidrome/Subsonic/OpenSubsonic servers.
-- **Planned:** iPhone, iPad and Mac versions, and more servers (Plex first).
+  Navidrome/Subsonic/OpenSubsonic servers and Plex, any number at once, joined into one library.
+- **Planned:** iPhone, iPad and Mac versions.
 - **Repository:** public on GitHub, MIT licensed. Read `README.md` for the feature list and the
   sound path.
 
@@ -17,7 +17,11 @@ the owner's working preferences. Read it too if it exists.
 
 | Where | What |
 |---|---|
+| `Core/MusicServer.swift` | The protocol every server answers; pages only ever see it |
 | `Sources/Groove/Core/Subsonic.swift` | `SubsonicClient`: auth (token + salt), every server call, cover/stream URLs |
+| `Core/Plex.swift` | `PlexClient` (one Plex music library, mapped onto Groove's models) and `PlexTV` (plex.tv/link code sign-in, finding servers and the best address) |
+| `Core/MergedServer.swift` | All signed-in servers as one: joins lists, merges copies (ids `tag~id`, several copies `a|b`, the copy to play first), likes and plays go to every copy |
+| `Account.swift` | The server list (Keychain), hidden servers, preferred copy; moves an old single sign-in into the list |
 | `Core/Models.swift` | Song, Album, Artist, Playlist, SearchResult; lenient decoding; drops `isExternal` items |
 | `Core/AudioEngine.swift`, `AudioSession.swift`, `TrackLoader.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1 |
 | `Playback.swift` | Queue, transport, now-playing info, `MPRemoteCommandCenter`, scrobbling |
@@ -56,6 +60,9 @@ the owner's working preferences. Read it too if it exists.
   - `GROOVE_TEST_OPEN=album:<id>|artist:<id>|playlist:<id>`
   - `GROOVE_TEST_TRACK`, `GROOVE_TEST_SEEK_END`, `GROOVE_TEST_SCRIPT`
   - `GROOVE_TEST_SEARCH=words_with_underscores` logs the artists and albums Search would show.
+  - `GROOVE_TEST_PLEX=<plex address>/<music section id>` joins a Plex server that lets the
+    network in without a token, for that run only (not saved). `GROOVE_TEST_API=1` calls every
+    read-only endpoint and logs the result.
     Hooks log at info level: `xcrun simctl spawn booted log show --last 3m --info --predicate
     'subsystem == "com.bbergle.groove" AND category == "test"'` (without `--info` nothing shows).
   - Test runs never scrobble.
@@ -122,8 +129,9 @@ the owner's working preferences. Read it too if it exists.
    people's requests stay out (only when Lidarr is set up; nothing may need it).
 10. **No backend beyond the music server.** Per-user data lives on the device and in iCloud
     key-value storage.
-11. **Keep new code server-neutral where it's cheap.** A server protocol will sit between the
-    views and `SubsonicClient` when the second backend (Plex) arrives.
+11. **Pages talk to `MusicServer` only**, in practice a `MergedServer`. Never assume an id is a
+    server's own: it may be `tag~id` or several copies joined by `|`. The library's first server
+    has an empty tag, so its ids stay bare (old pins, hidden artists and mixes keep working).
 12. **Items marked `isExternal` (from an Octo server) are dropped everywhere.**
 13. **No personal data in the public repo:** no server addresses, usernames, emails or device
     ids in code, commits or screenshots. The Settings screen shows the address and username, so

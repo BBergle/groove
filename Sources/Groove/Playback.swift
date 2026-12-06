@@ -19,9 +19,8 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
 /// Control Center, and calls or other apps taking the sound.
 @MainActor @Observable
 final class Playback {
-    var client: (any MusicServer)? {
-        didSet { if client?.key != oldValue?.key { stop() } }
-    }
+    /// Changes as servers are added or hidden; what's queued keeps playing (ids name their server).
+    var client: (any MusicServer)?
 
     private(set) var queue: [QueueEntry] = []
     private(set) var index = 0
