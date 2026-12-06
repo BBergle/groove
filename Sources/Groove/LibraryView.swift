@@ -28,7 +28,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if account.shownServers.count > 1 { serverChoice.padding(.bottom, 20) }
                 ForEach(Section.allCases) { choice in
-                    Button { section = choice } label: { Label(choice.rawValue, systemImage: choice.icon) }
+                    Button { section = choice } label: { Label(choice.rawValue, systemImage: choice.icon).font(.row) }
                         .buttonStyle(RowButtonStyle(selected: section == choice))
                         .focused($focused, equals: choice)
                 }

@@ -160,7 +160,7 @@ private struct HiddenArtists: View {
                 ForEach(hidden) { artist in
                     Button { library.toggle(artist.id) } label: {
                         HStack(spacing: 20) {
-                            CoverImage(coverId: artist.coverArt, size: 60, round: true)
+                            CoverImage(coverId: artist.coverArt, size: 64, round: true)
                             Text(artist.name)
                             Spacer()
                             Text("Show in Library").opacity(0.6)
@@ -191,10 +191,10 @@ private struct PinnedItems: View {
                 ForEach(library.pins) { pin in
                     Button { library.togglePin(pin) } label: {
                         HStack(spacing: 20) {
-                            CoverImage(coverId: pin.coverArt, size: 60, round: pin.kind == .artist)
+                            CoverImage(coverId: pin.coverArt, size: 64, round: pin.kind == .artist)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(pin.title).lineLimit(1)
-                                if let subtitle = pin.subtitle { Text(subtitle).font(.callout).opacity(0.6).lineLimit(1) }
+                                if let subtitle = pin.subtitle { Text(subtitle).font(.rowDetail).opacity(0.6).lineLimit(1) }
                             }
                             Spacer()
                             Text("Unpin").opacity(0.6)
@@ -325,9 +325,9 @@ private struct SettingsGroup<Rows: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(spacing: 10) { rows }.font(.title3)
+            VStack(spacing: 6) { rows }.font(.row)
             if let footer {
-                Text(footer).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.top, 6)
+                Text(footer).font(.rowDetail).foregroundStyle(.secondary).padding(.horizontal, 24).padding(.top, 6)
             }
         }
     }
@@ -351,7 +351,7 @@ private struct PageLink<Destination: View>: View {
                 if let icon { Image(systemName: icon).frame(width: 40) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                    if let detail { Text(detail).font(.callout).opacity(0.6) }
+                    if let detail { Text(detail).font(.rowDetail).opacity(0.6) }
                 }
                 Spacer()
                 if let value { Text(value).opacity(0.6) }

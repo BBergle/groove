@@ -4,23 +4,20 @@ import SwiftUI
 /// faint one when `selected`, nothing otherwise.
 struct RowButtonStyle: ButtonStyle {
     var selected = false
-    /// A lower row, for lists of one-line rows in smaller type (an album's songs).
-    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Row(configuration: configuration, selected: selected, compact: compact)
+        Row(configuration: configuration, selected: selected)
     }
 
     private struct Row: View {
         let configuration: Configuration
         let selected: Bool
-        let compact: Bool
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             configuration.label
                 .padding(.horizontal, 24)
-                .padding(.vertical, compact ? 13 : 20)
+                .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(focused ? Color.black : Color.primary)
                 .background {
@@ -33,6 +30,15 @@ struct RowButtonStyle: ButtonStyle {
                 .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
         }
     }
+}
+
+/// The one size of type for rows, wherever a list is: songs, Up Next, Settings, searches. The
+/// owner wanted every list the size of an album's track listing; change it here, not per list.
+extension Font {
+    /// A row's words.
+    static let row = Font.callout.weight(.medium)
+    /// What goes with them: an artist under a title, a value at the end, a note under a group.
+    static let rowDetail = Font.caption
 }
 
 extension View {

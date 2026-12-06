@@ -17,7 +17,7 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Recently Searched").font(.title3.bold())
                     ForEach(recent, id: \.self) { words in
-                        Button { query = words } label: { Label(words, systemImage: "clock.arrow.circlepath").font(.title3) }
+                        Button { query = words } label: { Label(words, systemImage: "clock.arrow.circlepath").font(.row) }
                             .buttonStyle(RowButtonStyle())
                     }
                     // Last, so focus coming down from the keyboard lands on a search, not on this.

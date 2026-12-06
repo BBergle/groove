@@ -21,18 +21,18 @@ struct UpNextView: View {
         let upNext = playback.upNext
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Up Next").font(.title2.bold())
+                Text("Up Next").font(.title3.bold())
                 Text(moving == nil ? summary(upNext) : "Move it with up and down. Click to set it down.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.rowDetail).foregroundStyle(.secondary)
             }
             .padding(.horizontal, Self.inset + 24)  // in line with the rows' words, inside their platters
             ScrollView {
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: 2) {
                         ForEach(upNext) { entry in
                             Button {
                                 if moving == entry.id { moving = nil } else { playback.jump(to: entry) }
                             } label: {
-                                row(entry.song, moving: moving == entry.id)
+                                SongRow(song: entry.song, moving: moving == entry.id)
                             }
                             .buttonStyle(RowButtonStyle())
                             .focused($focused, equals: entry.id)
@@ -55,7 +55,7 @@ struct UpNextView: View {
                                          .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
         }
-        .frame(maxWidth: 900, alignment: .leading)
+        .frame(maxWidth: 820, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The song that plays next takes focus: when the list opens, and whenever focus comes
         // into it. (Left to itself, tvOS picks the row nearest the button below, mid-list.)
@@ -97,22 +97,6 @@ struct UpNextView: View {
     }
 
     private static let inset: CGFloat = 20
-
-    private func row(_ song: Song, moving: Bool) -> some View {
-        HStack(spacing: 24) {
-            CoverImage(coverId: song.coverArt, size: 88)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title).font(.title3.weight(.semibold)).lineLimit(1)
-                Text(song.displayArtist ?? song.artist ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 24)
-            if moving {
-                Image(systemName: "chevron.up.chevron.down").font(.title3.weight(.semibold))
-            } else {
-                Text(clock(song.duration)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-    }
 
     /// "6 songs · 28 min", or that nothing follows.
     private func summary(_ upNext: [QueueEntry]) -> String {
