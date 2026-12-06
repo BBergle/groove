@@ -49,6 +49,13 @@ final class AudioEngine: @unchecked Sendable {
     private var active = 0
     private var paused = false
     private var configurationObserver: NSObjectProtocol?
+    /// Files whose frames the decoder has already indexed, so a jump into them is instant. A FLAC
+    /// opened afresh is indexed only as far as it is read: jumping to 9:00 in a long hi-res file
+    /// read its way there (2 s on a Mac, about 10 on the Apple TV), and every jump opened the file anew.
+    private var indexed: [URL: AVAudioFile] = [:]
+    /// Oldest first; the current and next tracks are always the newest.
+    private var indexedOrder: [URL] = []
+    private var indexing: Set<URL> = []
 
     /// What the main thread reads: each deck's timeline of tracks on its own clock.
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
@@ -121,6 +128,10 @@ final class AudioEngine: @unchecked Sendable {
                 return
             }
             run.next = next
+            switch next {
+            case .ready(let track), .crossfade(let track, _): self.index(track.url)  // jumps in it are instant once it plays
+            default: break
+            }
             if case .crossfade(_, let seconds) = next { run.armFadeOut(seconds: seconds) }
             if run.waiting { self.fill(deck) }
         }
@@ -192,6 +203,7 @@ final class AudioEngine: @unchecked Sendable {
     private func begin(_ track: TrackFile, at seconds: Double, next: NextTrack, play: Bool) {
         reset()
         guard let (run, startSeconds) = open(track, at: seconds, outputRate: nil, fadeIn: 0) else { return }
+        index(track.url)
         let deck = self.deck
         connect(deck, run.output, restartingEngine: true)
         deck.run = run
@@ -216,7 +228,7 @@ final class AudioEngine: @unchecked Sendable {
     private func open(_ track: TrackFile, at seconds: Double, outputRate: Double?, fadeIn: Double) -> (Run, Double)? {
         let file: AVAudioFile
         do {
-            file = try AVAudioFile(forReading: track.url)
+            file = try reusable(track.url) ?? AVAudioFile(forReading: track.url)
         } catch {
             fail(track.entry, "Couldn't open the file: \(error.localizedDescription)")
             return nil
@@ -245,6 +257,35 @@ final class AudioEngine: @unchecked Sendable {
         }
         log.info("Playing \(track.url.lastPathComponent, privacy: .public): \(format.description, privacy: .public) -> \(output.sampleRate) Hz, converter \(run.converter != nil), fade-in \(fadeIn) s")
         return (run, startSeconds)
+    }
+
+    /// An indexed copy of this file that no deck is reading, to jump in without the decoder reading
+    /// its way to the spot.
+    private func reusable(_ url: URL) -> AVAudioFile? {
+        guard let file = indexed[url] else { return nil }
+        let busy = decks.contains { $0.run?.sources.contains { $0.file === file } ?? false }
+        return busy ? nil : file
+    }
+
+    /// Opens the file once more in the background and reads its last frame, which makes the decoder
+    /// index every frame; that copy then serves jumps. Keeps the few most recent.
+    private func index(_ url: URL) {
+        guard indexed[url] == nil, !indexing.contains(url) else { return }
+        indexing.insert(url)
+        DispatchQueue.global(qos: .utility).async {
+            let file = try? AVAudioFile(forReading: url)
+            if let file, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1) {
+                file.framePosition = max(0, file.length - 1)
+                try? file.read(into: buffer)
+            }
+            self.queue.async {
+                self.indexing.remove(url)
+                guard let file else { return }
+                self.indexed[url] = file
+                self.indexedOrder.append(url)
+                while self.indexedOrder.count > 4 { self.indexed[self.indexedOrder.removeFirst()] = nil }
+            }
+        }
     }
 
     /// Stops both decks and forgets their runs; the engine itself keeps running so the output

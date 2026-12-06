@@ -49,7 +49,7 @@ struct Timeline: View {
         .focused(focus)
         .focusEffectDisabled()
         .background { RemoteArrows(active: focused, click: click, hold: hold,
-                                                 slide: { move(by: $0 * 10, seeking: false) }, slid: commit) }
+                                                 slide: { move(by: $0 * 10) }, slid: commit) }
         .animation(.easeOut(duration: 0.15), value: focused)
     }
 
@@ -58,12 +58,12 @@ struct Timeline: View {
         func makeBody(configuration: Configuration) -> some View { configuration.label }
     }
 
-    private func move(by seconds: Double, seeking: Bool) {
+    /// Moves the marker; the song follows on `commit`.
+    private func move(by seconds: Double) {
         activity()
         settling?.cancel()
         let to = min(max(0, shown + seconds), max(playback.duration - 1, 0))
         target = to
-        if seeking { playback.seek(to: to) }
     }
 
     private func commit() {
@@ -85,13 +85,15 @@ struct Timeline: View {
         forward ? playback.next() : playback.previous()
     }
 
-    /// Held: 10 seconds now, then 10 more every third of a second until let go.
+    /// Held: the marker moves 10 seconds now, then 10 more every third of a second; the song jumps
+    /// once, on letting go. (Seeking at every step restarted the engine each time, and on a long
+    /// song the restarts piled up into seconds of catching up after the hold.)
     private func hold(_ forward: Bool?) {
         scrubbing?.cancel()
-        guard let forward else { scrubbing = nil; settle(); return }
+        guard let forward else { scrubbing = nil; commit(); return }
         scrubbing = Task {
             while !Task.isCancelled {
-                move(by: forward ? 10 : -10, seeking: true)
+                move(by: forward ? 10 : -10)
                 try? await Task.sleep(for: .seconds(0.33))
             }
         }
