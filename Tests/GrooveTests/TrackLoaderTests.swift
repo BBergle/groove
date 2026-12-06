@@ -1,3 +1,5 @@
+import AVFoundation
+import os
 import XCTest
 @testable import Groove
 
@@ -62,6 +64,84 @@ final class TrackLoaderTests: XCTestCase {
         _ = try await loader.file(for: one, client: server)
         let kept = await loader.cached(one)
         XCTAssertNotNil(kept)
+    }
+
+    /// 20 s of noise (so it barely compresses) as a FLAC on the "server".
+    private func flac() throws -> URL {
+        let url = folder.appendingPathComponent("noise.flac")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100,
+                                                               AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+        buffer.frameLength = 44_100
+        for _ in 0..<20 {
+            for channel in 0..<2 { for i in 0..<44_100 { buffer.floatChannelData![channel][i] = .random(in: -0.5...0.5) } }
+            try file.write(from: buffer)
+        }
+        file.close()
+        return url
+    }
+
+    /// The left channel of everything `file` still has to give.
+    private func samples(_ file: AVAudioFile) throws -> [Float] {
+        var all: [Float] = []
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 22_050)!
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            all += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+        }
+        return all
+    }
+
+    /// A FLAC played while it downloads: the decoder only sees what was there when the file was
+    /// opened, so the engine opens it again as more comes. Every sample must be the whole file's.
+    func testAFileReadWhileItArrivesGivesTheSameSamples() throws {
+        let source = try flac(), bytes = try Data(contentsOf: source)
+        let arriving = folder.appendingPathComponent("arriving.flac"), growing = Growing()
+        let first = bytes.count / 4
+        try bytes.prefix(first).write(to: arriving)
+        growing.add(first)
+
+        let file = try AVAudioFile(forReading: arriving)
+        let run = Run(format: TrackFormat(file.processingFormat), output: file.processingFormat, next: .none)
+        run.sources = [Source(track: TrackFile(entry: UUID(), url: arriving, growing: growing), file: file, startSeconds: 0,
+                              partial: true, seenBytes: Int64(first))]
+        var played: [Float] = [], stalls = 0
+        while !run.finished {
+            let chunk = run.read(log: Logger())
+            XCTAssertFalse(chunk.failed)
+            if let buffer = chunk.buffer {
+                played += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            }
+            guard run.stalled else { continue }
+            // Read as far as it had come: the next piece arrives, then (the second time) the rest.
+            stalls += 1
+            XCTAssertLessThan(stalls, 3)
+            let handle = try FileHandle(forWritingTo: arriving)
+            try handle.seekToEnd()
+            let have = Int(growing.bytes), more = stalls == 1 ? bytes.count / 4 : bytes.count - have
+            try handle.write(contentsOf: bytes[have..<(have + more)])
+            try handle.close()
+            growing.add(more)
+            if stalls == 2 { growing.finish(nil) }
+            run.stalled = false
+        }
+        XCTAssertEqual(stalls, 2)
+        XCTAssertEqual(played.count, 20 * 44_100)
+        XCTAssertTrue(played == (try samples(AVAudioFile(forReading: source))))
+    }
+
+    /// A FLAC is handed over to play before all of it is here; the file ends up whole either way.
+    func testAFLACIsPlayableBeforeItIsWhole() async throws {
+        let source = try flac()
+        let noise = try JSONDecoder().decode(Song.self, from: Data(#"{"id":"8","title":"Noise","suffix":"flac","duration":20}"#.utf8))
+        let loader = TrackLoader(folder: folder.appendingPathComponent("cache"))
+        let (url, growing) = try await loader.playable(noise, client: FakeServer(key: "a", streams: [noise.id: source]))
+        XCTAssertNoThrow(try AVAudioFile(forReading: url))
+        await growing?.end()
+        XCTAssertNil(growing?.failure)
+        _ = try await loader.file(for: noise, client: FakeServer(key: "a"))  // from the cache: this server has no such song
+        XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: source))
     }
 
     /// A file the decoder couldn't read is dropped, so the next try downloads it again.

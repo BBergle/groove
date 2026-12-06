@@ -5,6 +5,11 @@ import os
 struct TrackFile: Sendable, Equatable {
     let entry: UUID
     let url: URL
+    /// The file's download, while the track plays from a file that is still arriving; nil for a
+    /// whole file.
+    var growing: Growing?
+
+    static func == (a: TrackFile, b: TrackFile) -> Bool { a.entry == b.entry && a.url == b.url }
 }
 
 /// What follows the track playing, as far as the queue knows.
@@ -95,6 +100,9 @@ final class AudioEngine: @unchecked Sendable {
         var fading = false
         /// The next track has been started on the other deck for this deck's fade-out.
         var handedOver = false
+        /// Paused with nothing left to play, waiting for more of a file that is still downloading:
+        /// its clock stands still meanwhile, so positions stay true.
+        var held = false
     }
 
     private var deck: Deck { decks[active] }
@@ -156,7 +164,7 @@ final class AudioEngine: @unchecked Sendable {
             guard self.deck.run != nil else { return }
             self.paused = false
             if !self.engine.isRunning { try? self.engine.start() }
-            for deck in self.decks where deck.run != nil { deck.player.play() }
+            for deck in self.decks where deck.run != nil && !deck.held { deck.player.play() }
         }
     }
 
@@ -205,7 +213,15 @@ final class AudioEngine: @unchecked Sendable {
     private func begin(_ track: TrackFile, at seconds: Double, next: NextTrack, play: Bool) {
         reset()
         guard let (run, startSeconds) = open(track, at: seconds, outputRate: nil, fadeIn: 0) else { return }
-        index(track.url)
+        if let growing = track.growing {
+            // Once it is whole: a copy indexed from half a file would end where the download stood.
+            growing.whenEnded { [weak self] in
+                guard let self, growing.failure == nil else { return }
+                queue.async { self.index(track.url) }
+            }
+        } else {
+            index(track.url)
+        }
         let deck = self.deck
         connect(deck, run.output, restartingEngine: true)
         deck.run = run
@@ -222,13 +238,20 @@ final class AudioEngine: @unchecked Sendable {
             return fail(track.entry, "The sound output wouldn't start: \(error.localizedDescription)", file: false)
         }
         fill(deck)
-        if play { deck.player.play() } else { engine.pause() }  // no silent output while paused; see pause()
+        if deck.outstanding == 0, run.stalled {
+            deck.held = true  // a jump past what has downloaded: nothing to play yet
+        } else if play {
+            deck.player.play()
+        }
+        if !play { engine.pause() }  // no silent output while paused; see pause()
     }
 
     /// Opens a track as a new run. `outputRate` nil asks tvOS for the track's own rate first
     /// (only when nothing else is playing); during a crossfade the current rate is kept.
     private func open(_ track: TrackFile, at seconds: Double, outputRate: Double?, fadeIn: Double) -> (Run, Double)? {
         let file: AVAudioFile
+        // Read before the file is opened: the decoder sees at least this much of a download.
+        let seen = track.growing?.bytes ?? 0, partial = !(track.growing?.ended ?? true)
         do {
             file = try reusable(track.url) ?? AVAudioFile(forReading: track.url)
         } catch {
@@ -251,8 +274,9 @@ final class AudioEngine: @unchecked Sendable {
         file.framePosition = startFrame
         let run = Run(format: format, output: output, next: .pending)
         run.fadeInFrames = AVAudioFramePosition(fadeIn * format.sampleRate)
+        run.reopen = { [weak self] url in self?.reusable(url) ?? (try? AVAudioFile(forReading: url)) }
         let startSeconds = Double(startFrame) / format.sampleRate
-        run.sources.append(Source(track: track, file: file, startSeconds: startSeconds))
+        run.sources.append(Source(track: track, file: file, startSeconds: startSeconds, partial: partial, seenBytes: seen))
         shared.withLock {
             $0.outputRate = rate
             $0.details = AudioDetails(source: format, sourceFile: file.fileFormat, output: output, converting: run.converter != nil)
@@ -309,6 +333,7 @@ final class AudioEngine: @unchecked Sendable {
         deck.run = nil
         deck.fading = false
         deck.handedOver = false
+        deck.held = false
         deck.player.stop()
         deck.player.volume = 1
     }
@@ -346,7 +371,7 @@ final class AudioEngine: @unchecked Sendable {
 
     /// Keeps about two seconds scheduled ahead of what a deck is playing.
     private func fill(_ deck: Deck) {
-        guard let run = deck.run else { return }
+        guard let run = deck.run, !run.stalled else { return }  // stalled: `awaitDownload` carries on
         let generation = deck.generation
         while deck.outstanding < 4 {
             let chunk = run.read(log: log)
@@ -371,6 +396,11 @@ final class AudioEngine: @unchecked Sendable {
                             deck.run?.starved = true
                             self.log.info("Ran dry waiting for the next track")
                         }
+                        if deck.outstanding == 0, deck.run?.stalled == true {
+                            deck.player.pause()
+                            deck.held = true
+                            self.log.info("Ran dry waiting for the rest of the file")
+                        }
                         self.fill(deck)
                     }
                 }
@@ -380,9 +410,10 @@ final class AudioEngine: @unchecked Sendable {
                 startCrossfade(from: deck, at: frame, into: next, seconds: seconds)
             }
             if chunk.failed {
-                if let source = run.sources.first { fail(source.track.entry, "The file couldn't be read.") }
+                if let source = run.sources.first { fail(source.track.entry, source.track.growing?.failure ?? "The file couldn't be read.") }
                 return
             }
+            if run.stalled { return awaitDownload(deck, run) }
             if run.waiting { return }
             if run.finished {
                 scheduleEnd(of: deck)
@@ -390,6 +421,28 @@ final class AudioEngine: @unchecked Sendable {
             }
             if (chunk.buffer?.frameLength ?? 0) == 0 { return }  // nothing came; wait for the next callback
         }
+    }
+
+    /// The file playing is still downloading and has been read as far as it had come: carries on
+    /// once a good piece more is here (so it isn't opened again for every packet). If the sound
+    /// has run dry by then (the music plays faster than it arrives, or a jump went past what is
+    /// here), it waits for all of the file instead: one wait, as before, rather than a stutter.
+    private func awaitDownload(_ deck: Deck, _ run: Run) {
+        guard let source = run.sources.first, let growing = source.track.growing else { return }
+        let generation = deck.generation
+        @Sendable func carryOn() {
+            queue.async {
+                guard deck.generation == generation, deck.run === run else { return }
+                if deck.held, !growing.ended { return growing.whenEnded(carryOn) }
+                run.stalled = false
+                self.fill(deck)
+                if deck.held, deck.outstanding > 0 {
+                    deck.held = false
+                    if !self.paused { deck.player.play() }
+                }
+            }
+        }
+        growing.whenPast(max(source.seenBytes, growing.bytes) + (1 << 20), carryOn)
     }
 
     /// Starts `next` on the other deck so its first frame plays together with frame `frame` of
@@ -579,13 +632,20 @@ func codecName(_ id: AudioFormatID) -> String {
 // Run and Source live on the engine's serial queue only; @unchecked Sendable lets its callbacks carry them.
 final class Source: @unchecked Sendable {
     let track: TrackFile
-    let file: AVAudioFile
+    var file: AVAudioFile
     let startSeconds: Double
+    /// Opened while the file was still downloading. The decoder only ever sees what was there
+    /// then, so reading stops short of the end and the file is opened again (`Run.refresh`).
+    var partial: Bool
+    /// How much of the download was here when `file` was opened.
+    var seenBytes: Int64
 
-    init(track: TrackFile, file: AVAudioFile, startSeconds: Double) {
+    init(track: TrackFile, file: AVAudioFile, startSeconds: Double, partial: Bool = false, seenBytes: Int64 = 0) {
         self.track = track
         self.file = file
         self.startSeconds = startSeconds
+        self.partial = partial
+        self.seenBytes = seenBytes
     }
 }
 
@@ -607,6 +667,10 @@ final class Run: @unchecked Sendable {
     var nextIncompatible = false
     /// Everything scheduled has played while waiting for the next track's file.
     var starved = false
+    /// The track being read is still downloading and has been read as far as it has come.
+    var stalled = false
+    /// Opens a file afresh; the engine's hands back a copy it has indexed when it has one.
+    var reopen: (URL) -> AVAudioFile? = { try? AVAudioFile(forReading: $0) }
     /// Input frames read so far in this run (equal to output frames when not converting).
     private var inputRead: AVAudioFramePosition = 0
     /// Fade-in over the first frames of the run's first track, in file frames.
@@ -710,10 +774,18 @@ final class Run: @unchecked Sendable {
                     return nil
                 }
                 let first = source.file.framePosition
-                do {
-                    try source.file.read(into: raw, frameCount: min(frames, left))
-                } catch {
-                    log.error("Read failed: \(error.localizedDescription, privacy: .public)")
+                var problem: Error?
+                do { try source.file.read(into: raw, frameCount: min(frames, left)) } catch { problem = error }
+                if source.partial, problem != nil || raw.frameLength == 0, let growing = source.track.growing {
+                    // The end of what had downloaded when the file was opened, not of the song.
+                    if refresh(source, from: growing, at: first, log: log) { continue }
+                    if !growing.ended {
+                        stalled = true
+                        return nil
+                    }
+                }
+                if let problem {
+                    log.error("Read failed: \(problem.localizedDescription, privacy: .public)")
                     failed = true
                     return nil
                 }
@@ -752,6 +824,17 @@ final class Run: @unchecked Sendable {
         }
         finished = true
         return nil
+    }
+
+    /// Opens a downloading file again at `frame` when more of it has come since it was last opened
+    /// (measured: the samples are the same as from the whole file). False when nothing new is here.
+    private func refresh(_ source: Source, from growing: Growing, at frame: AVAudioFramePosition, log: Logger) -> Bool {
+        let ended = growing.ended, bytes = growing.bytes  // before opening: the decoder sees at least this
+        guard growing.failure == nil, ended || bytes > source.seenBytes, let file = reopen(source.track.url) else { return false }
+        file.framePosition = frame
+        (source.file, source.seenBytes, source.partial) = (file, bytes, !ended)
+        log.info("Opened \(source.track.url.lastPathComponent, privacy: .public) again at frame \(frame): \(bytes) bytes\(ended ? ", all of it" : "")")
+        return true
     }
 
     /// Equal-power fades, applied to the decoded samples so they land on exact frames:

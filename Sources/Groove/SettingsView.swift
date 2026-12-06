@@ -99,13 +99,13 @@ private struct PlaybackSettings: View {
     var body: some View {
         @Bindable var playback = playback
         SettingsPage("Playback") {
-            SettingsGroup(footer: "Songs from the same album always play gaplessly. Each song is downloaded whole before it plays; Download Ahead readies more of what's coming, for a slow or busy network.") {
+            SettingsGroup(footer: "Songs from the same album always play gaplessly. A FLAC starts playing while it downloads; Download Ahead readies more of what's coming, for a slow or busy network.") {
                 Choice("Between Albums", selection: $playback.crossfadeSeconds,
                        options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
                 Choice("Download Ahead", selection: $playback.downloadAhead,
                        options: [(1, "Next Song"), (3, "Next 3 Songs"), (5, "Next 5 Songs"), (10, "Next 10 Songs")])
             }
-            SettingsGroup(footer: "For a song your server has no lyrics for, Groove asks lrclib.net, a free lyrics library, sending the song's artist, title, album and length. Nothing else Groove does leaves your servers.") {
+            SettingsGroup(footer: "For a song your server has no lyrics for, Groove asks lrclib.net, a free lyrics library, sending the song's artist, title, album and length. Nothing else about what you play leaves your servers.") {
                 Choice("Lyrics from LRCLIB", selection: $lyricsOff, options: [(false, "On"), (true, "Off")])
             }
         }

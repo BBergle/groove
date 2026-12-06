@@ -62,6 +62,9 @@ the owner's working preferences. Read it too if it exists.
   - `GROOVE_TEST_TRACK`, `GROOVE_TEST_SEEK_END`, `GROOVE_TEST_SCRIPT`
   - `GROOVE_TEST_OFFLINE=1` makes every download fail (songs already in the cache still play),
     to try a server that goes away mid-queue.
+  - `GROOVE_TEST_SLOW=<bytes a second>` holds downloads back, to try a FLAC that plays while it
+    downloads (below about 100000 a CD-quality song plays faster than it arrives). Empty the
+    simulator's `Library/Caches/tracks` first.
   - `GROOVE_TEST_SEARCH=words_with_underscores` logs the artists and albums Search would show.
   - `GROOVE_TEST_PLEX=<plex address>/<music section id>` joins a Plex server that lets the
     network in without a token, for that run only (not saved). `GROOVE_TEST_API=1` calls every
@@ -143,6 +146,11 @@ the owner's working preferences. Read it too if it exists.
 14. **A page's `.task` runs again every time the page shows again** (back from a pushed page, a
     tab switch). Reading again there is fine; emptying a list first is not: the page loses its
     scroll place, and focus, with no tile to return to, falls to the page's default.
+15. **A song can play while it still downloads, FLAC only.** The decoder sees what was there
+    when the file was opened, so a read stops short of the song's end; `Run.refresh` then opens
+    the file again at the same frame (the samples are the whole file's, by test). Only a FLAC
+    that already tells its full length plays this way (`TrackLoader.playable`): the length
+    `AVAudioFile` reports for any other half-downloaded file is wrong.
 
 ## Style
 

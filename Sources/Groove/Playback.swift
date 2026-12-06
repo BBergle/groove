@@ -281,12 +281,15 @@ final class Playback {
                 // Not downloaded yet: the old song goes quiet now rather than playing on under
                 // the new one's title until the file is here.
                 if await TrackLoader.shared.cached(entry.song) == nil, loadToken == token { engine.stop() }
-                let url = try await TrackLoader.shared.file(for: entry.song, client: client, keep: keepIds)
+                let (url, growing) = try await TrackLoader.shared.playable(entry.song, client: client, keep: keepIds)
                 guard loadToken == token else { return }
                 isLoading = false
                 starting = entry.id
-                engine.start(TrackFile(entry: entry.id, url: url), at: seconds, next: .pending, play: wantsPlay)
+                engine.start(TrackFile(entry: entry.id, url: url, growing: growing), at: seconds, next: .pending, play: wantsPlay)
                 announce(entry)
+                // The song playing has the network to itself until all of it is here.
+                await growing?.end()
+                guard loadToken == token else { return }
                 sendNext()
             } catch {
                 guard loadToken == token else { return }
