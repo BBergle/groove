@@ -22,9 +22,11 @@ struct NowPlayingView: View {
     /// What showed before Up Next or Audio was opened (the lyrics, or nothing), to go back to.
     @State private var panelBefore = Panel.none
     @State private var queuesSeen = 0
-    /// Focus is in the plain lyrics, or a song in Up Next is being moved: the controls stay up
-    /// meanwhile.
+    /// Focus is in the plain lyrics. The controls still fade; hidden, up and down go on reading
+    /// instead of bringing them back, and Menu leaves the lyrics.
     @State private var readingLyrics = false
+    /// A song in Up Next is being moved: the controls stay up meanwhile.
+    @State private var arranging = false
     /// The Lyrics button's choice: only lyrics timed to the song, or any there are.
     @AppStorage("lyrics.syncedOnly") private var syncedOnly = false
 
@@ -80,7 +82,10 @@ struct NowPlayingView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         // Menu wakes first; then closes Up Next or Audio if one is open; then leaves Now Playing.
         .onExitCommand {
-            if idle {
+            if readingLyrics {
+                // Out of the lyrics, back to the controls.
+                if idle { wake() } else { timelineFocused = true }
+            } else if idle {
                 wake()
             } else if panel == .upNext || panel == .audio {
                 let closing = panel
@@ -94,10 +99,14 @@ struct NowPlayingView: View {
         // Paused, no sound goes out, so tvOS hands the play/pause button to the screen instead of
         // the remote commands (invariant #3). A full-screen cover isn't under RootView's handler.
         .onPlayPauseCommand { playback.toggle() }
-        .background { RemoteActivity(swallow: idle, touched: wake, nudged: keepAwake) }
+        .background {
+            // Reading the lyrics with the controls hidden, up and down move through them: they
+            // aren't swallowed, and they don't wake the screen.
+            RemoteActivity(swallow: idle && !readingLyrics, touched: { if !(idle && readingLyrics) { wake() } }, nudged: keepAwake)
+        }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
-            guard !Task.isCancelled, playback.isPlaying, !readingLyrics else { return }
+            guard !Task.isCancelled, playback.isPlaying, !arranging else { return }
             idle = true
         }
         // Pausing (the listener's, not the engine's gap between songs) shows the controls. Sound
@@ -106,7 +115,7 @@ struct NowPlayingView: View {
         // leave them up for good, and the next song must not bring them back.
         .onChange(of: playback.wantsPlay) { if !playback.wantsPlay { wake() } }
         .onChange(of: playback.isPlaying) { if playback.isPlaying { lastActivity = Date() } }
-        .onChange(of: readingLyrics) { lastActivity = Date() }  // done reading: the idle wait starts over
+        .onChange(of: arranging) { lastActivity = Date() }  // the song is set down: the idle wait starts over
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
         // past this tab leaves focus in the tab bar.)
         .task(id: playback.queueStarts) {
@@ -147,7 +156,7 @@ struct NowPlayingView: View {
                 }
             }
             .opacity(lyrics.loading ? 0 : 1)
-        case .upNext: UpNextView(arranging: $readingLyrics)
+        case .upNext: UpNextView(arranging: $arranging)
         case .audio: AudioDetailsView()
         case .none: EmptyView()
         }

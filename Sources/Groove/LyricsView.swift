@@ -69,8 +69,8 @@ struct LyricsView: View {
 /// a few lines long, each of which takes focus: up and down read through the song.
 struct PlainLyricsView: View {
     let lyrics: Lyrics
-    /// A piece has focus: someone is reading, and Now Playing keeps its controls up meanwhile
-    /// (hidden, up and down would only bring them back, and the place would be lost).
+    /// A piece has focus: someone is reading. Now Playing then lets up and down through even
+    /// with its controls hidden, and Menu comes back out of the lyrics.
     @Binding var reading: Bool
     @FocusState private var focused: Int?
 

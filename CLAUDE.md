@@ -127,6 +127,9 @@ the owner's working preferences. Read it too if it exists.
    - Waking, the content settles before the buttons return, with the timeline focused.
    - Up, down and select only wake. Left and right act at once: a click skips and leaves the
      screen as it is (hidden stays hidden); holding to scrub shows the controls.
+   - Plain lyrics are the exception to "up and down only wake": with focus in them and the
+     controls hidden, up and down go on reading and the controls stay hidden. Menu there comes
+     out of the lyrics to the controls.
    - The title and artist open their page with Now Playing closed; Menu on that page comes back
      to Now Playing. The page takes focus itself: out of the cover, focus goes to the tab bar,
      where Menu leaves Groove.
