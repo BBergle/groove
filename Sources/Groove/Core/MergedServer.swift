@@ -168,8 +168,12 @@ struct MergedServer: MusicServer {
     /// A playlist lives on one server; only songs that server has can join it.
     func updatePlaylist(_ id: String, songIdsToAdd: [String], songIndexesToRemove: [Int]) async throws {
         let (member, raw) = try route(id)
-        try await member.client.updatePlaylist(raw, songIdsToAdd: songIdsToAdd.compactMap { self.raw(of: $0, on: member) },
-                                               songIndexesToRemove: songIndexesToRemove)
+        let own = songIdsToAdd.compactMap { self.raw(of: $0, on: member) }
+        // None of them is on that server: say so, rather than add nothing and look as if it worked.
+        if own.isEmpty, !songIdsToAdd.isEmpty {
+            throw SubsonicError.badResponse("That playlist is on \(member.name), which doesn't have \(songIdsToAdd.count == 1 ? "this song" : "these songs").")
+        }
+        try await member.client.updatePlaylist(raw, songIdsToAdd: own, songIndexesToRemove: songIndexesToRemove)
     }
 
     func deletePlaylist(_ id: String) async throws {

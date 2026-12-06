@@ -422,7 +422,7 @@ private struct PlexHubs: Decodable {
 
 private struct PlexPlaylistEntry: PlexItem {
     var id: String
-    init(plex c: KeyedDecodingContainer<AnyKey>) throws { id = try c.decode(String.self, forKey: "playlistItemID") }
+    init(plex c: KeyedDecodingContainer<AnyKey>) throws { id = try c.id("playlistItemID") }  // a number in Plex's JSON
 }
 
 // A song's file and what's in it: Media[0].Part[0], whose audio stream has the rate and depth.
@@ -479,7 +479,7 @@ extension Song: PlexItem {
         let media = (c.opt("Media") as [PlexMedia]?)?.first
         let part = media?.Part?.first
         let audio = part?.Stream?.first { $0.streamType == 2 }
-        id = try c.decode(String.self, forKey: "ratingKey")
+        id = try c.id("ratingKey")
         title = c.opt("title") ?? ""
         album = c.opt("parentTitle")
         albumId = c.opt("parentRatingKey")
@@ -507,7 +507,7 @@ extension Song: PlexItem {
 
 extension Album: PlexItem {
     init(plex c: KeyedDecodingContainer<AnyKey>) throws {
-        id = try c.decode(String.self, forKey: "ratingKey")
+        id = try c.id("ratingKey")
         name = c.opt("title") ?? ""
         artist = c.opt("parentTitle") ?? ""
         artistId = c.opt("parentRatingKey")
@@ -529,7 +529,7 @@ extension Album: PlexItem {
 
 extension Artist: PlexItem {
     init(plex c: KeyedDecodingContainer<AnyKey>) throws {
-        id = try c.decode(String.self, forKey: "ratingKey")
+        id = try c.id("ratingKey")
         name = c.opt("title") ?? ""
         coverArt = c.opt("thumb")
         // Lists don't say; 1 keeps the artist in searches until the page counts them.
@@ -542,7 +542,7 @@ extension Artist: PlexItem {
 
 extension Playlist: PlexItem {
     init(plex c: KeyedDecodingContainer<AnyKey>) throws {
-        id = try c.decode(String.self, forKey: "ratingKey")
+        id = try c.id("ratingKey")
         name = c.opt("title") ?? ""
         comment = c.opt("summary")
         owner = nil

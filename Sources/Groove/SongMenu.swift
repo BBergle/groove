@@ -74,7 +74,10 @@ struct AddToPlaylistSheet: View {
             .task { playlists = (try? await account.client?.playlists()) ?? [] }
             .alert("New Playlist", isPresented: $naming) {
                 TextField("Name", text: $newName)
-                Button("Create") { Task { await run { try await actions.createPlaylist(newName, songs: songs) } } }
+                Button("Create") {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { Task { await run { try await actions.createPlaylist(name, songs: songs) } } }  // a playlist needs a name
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }

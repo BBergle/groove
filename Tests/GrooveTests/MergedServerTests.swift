@@ -96,6 +96,17 @@ final class MergedServerTests: XCTestCase {
         XCTAssertFalse(MergedServer.isLocal(URL(string: "https://73-12-4-9.abc123.plex.direct:32400")))
     }
 
+    /// A playlist lives on one server. A song that server doesn't have can't join it, and saying
+    /// nothing would look as if it had.
+    func testAddingASongItsServerLacksSaysSo() async throws {
+        let both = try merged(prefer: nil)
+        do {
+            try await both.updatePlaylist("b~playlist", songIdsToAdd: ["2"], songIndexesToRemove: [])  // song 2 is only on A
+            XCTFail("nothing was added, and nothing was said")
+        } catch {}
+        try await both.updatePlaylist("b~playlist", songIdsToAdd: ["b~9|1"], songIndexesToRemove: [])  // B has a copy
+    }
+
     func testHidingAnArtistHidesEveryCopy() {
         XCTAssertFalse(MyLibrary.includes("b~5", hidden: ["7", "b~5"]))
         XCTAssertFalse(MyLibrary.includes("7|b~5", hidden: ["b~5"]))

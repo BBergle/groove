@@ -46,6 +46,15 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(parseLRC("  \n "))
     }
 
+    /// Some Subsonic servers number their ids rather than quoting them.
+    func testIdsSentAsNumbersAreRead() throws {
+        let album = try JSONDecoder().decode(Album.self, from: Data(#"{"id":12,"name":"A","song":[{"id":345,"title":"S","albumId":12}]}"#.utf8))
+        XCTAssertEqual(album.id, "12")
+        XCTAssertEqual(album.song.first?.id, "345")
+        XCTAssertEqual(album.song.first?.albumId, "12")
+        XCTAssertThrowsError(try JSONDecoder().decode(Album.self, from: Data(#"{"name":"no id"}"#.utf8)))
+    }
+
     func testOctoOutsideItemsAreDropped() throws {
         let json = #"{"id":"a","name":"The Yes Album","songCount":3,"duration":600,"song":[{"id":"1","duration":300},{"id":"x","duration":196,"isExternal":true},{"id":"2","duration":300,"isExternal":false}]}"#
         let album = try JSONDecoder().decode(Album.self, from: Data(json.utf8))

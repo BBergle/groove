@@ -44,6 +44,8 @@ final class Account {
     private(set) var restoring = true
     /// Bumped on every change to the servers, so the app hands the new library around.
     private(set) var revision = 0
+    /// Bumped by each sign-in that worked, a server already listed signing in again too.
+    private(set) var signIns = 0
     private(set) var hidden: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.hidden) ?? [])
     /// The server whose copy plays when a song is on several, by key; nil: the best quality.
     var preferred: String? = UserDefaults.standard.string(forKey: Keys.preferred) {
@@ -128,6 +130,7 @@ final class Account {
             servers.append(server)
         }
         profiles[server.key] = profile
+        signIns += 1
         save()
     }
 

@@ -41,7 +41,11 @@ struct PlaylistsGrid: View {
         EmptyView()
             .alert("New Playlist", isPresented: $naming) {
                 TextField("Name", text: $newName)
-                Button("Create") { Task { await run { try await actions.createPlaylist(newName) }; newName = "" } }
+                Button("Create") {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    newName = ""
+                    if !name.isEmpty { Task { await run { try await actions.createPlaylist(name) } } }  // a playlist needs a name
+                }
                 Button("Cancel", role: .cancel) {}
             }
             .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(

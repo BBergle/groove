@@ -41,7 +41,8 @@ private struct ServersSettings: View {
             }
         }
         .fullScreenCover(isPresented: $adding) { SignInView().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black) }
-        .onChange(of: account.allServers.count) { adding = false }
+        // Any sign-in closes the screen, one that renews a server already listed too.
+        .onChange(of: account.signIns) { adding = false }
     }
 }
 

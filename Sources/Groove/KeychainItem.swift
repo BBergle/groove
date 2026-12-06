@@ -23,7 +23,9 @@ struct KeychainItem {
 
     @discardableResult
     func save(_ secret: String) -> Bool {
-        delete()
+        // Changed in place when it is there: deleting first would lose the sign-ins if adding then failed.
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data(secret.utf8)] as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
         var q = query
         q[kSecValueData as String] = Data(secret.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly

@@ -34,7 +34,7 @@ struct Song: LibraryItem, Hashable, Identifiable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
-        id = try c.decode(String.self, forKey: "id")
+        id = try c.id("id")
         title = c.opt("title") ?? ""
         album = c.opt("album")
         albumId = c.opt("albumId")
@@ -85,7 +85,7 @@ struct Album: LibraryItem, Hashable, Identifiable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
-        id = try c.decode(String.self, forKey: "id")
+        id = try c.id("id")
         name = c.opt("name") ?? c.opt("title") ?? ""
         artist = c.opt("artist") ?? ""
         artistId = c.opt("artistId")
@@ -120,7 +120,7 @@ struct Artist: LibraryItem, Hashable, Identifiable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
-        id = try c.decode(String.self, forKey: "id")
+        id = try c.id("id")
         name = c.opt("name") ?? ""
         coverArt = c.opt("coverArt")
         albumCount = c.opt("albumCount") ?? 0
@@ -146,7 +146,7 @@ struct Playlist: Decodable, Hashable, Identifiable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
-        id = try c.decode(String.self, forKey: "id")
+        id = try c.id("id")
         name = c.opt("name") ?? ""
         comment = c.opt("comment")
         owner = c.opt("owner")
@@ -232,6 +232,14 @@ extension KeyedDecodingContainer where Key == AnyKey {
         if T.self == Int.self, let text = try? decodeIfPresent(String.self, forKey: key) { return Int(text) as? T }
         if T.self == String.self, let number = try? decodeIfPresent(Int.self, forKey: key) { return String(number) as? T }
         return nil
+    }
+
+    /// An id, which has to be there. Some servers send it as a number.
+    func id(_ key: AnyKey) throws -> String {
+        guard let id: String = opt(key) else {
+            throw DecodingError.keyNotFound(key, .init(codingPath: codingPath, debugDescription: "No \(key.stringValue)."))
+        }
+        return id
     }
 
     /// The list at `key` without Octo's outside items.

@@ -54,6 +54,7 @@ struct SignInView: View {
 
     private func submit() async {
         working = true
+        error = nil
         defer { working = false }
         do {
             try await account.signIn(address: address, user: user, password: password)
