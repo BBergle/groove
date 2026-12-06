@@ -1,10 +1,12 @@
 import XCTest
 @testable import Groove
 
-/// A server that only answers search, with fixed songs, and streams from fixed files.
+/// A server that only answers search and the song list, with fixed songs, and streams from fixed files.
 struct FakeServer: MusicServer {
     let key: String
     var found: [Song] = []
+    /// The most songs it sends in one page, whatever is asked for.
+    var pageLimit = Int.max
     /// What each song id streams from.
     var streams: [String: URL] = [:]
     func search(_ query: String, artists: Int, albums: Int, songs: Int) async throws -> SearchResult {
@@ -17,7 +19,7 @@ struct FakeServer: MusicServer {
     func song(_ id: String) async throws -> Song { fatalError() }
     func artist(_ id: String) async throws -> Artist { fatalError() }
     func album(_ id: String) async throws -> Album { fatalError() }
-    func songs(offset: Int, count: Int) async throws -> [Song] { [] }
+    func songs(offset: Int, count: Int) async throws -> [Song] { Array(found.dropFirst(offset).prefix(min(count, pageLimit))) }
     func similarSongs(_ songId: String, count: Int) async throws -> [Song] { [] }
     func randomSongs(count: Int) async throws -> [Song] { [] }
     func starred() async throws -> SearchResult { SearchResult() }
@@ -45,6 +47,16 @@ final class MergedServerTests: XCTestCase {
         let members = [MergedServer.Member(tag: "", name: "A", client: FakeServer(key: "a", found: a), hidden: false),
                        MergedServer.Member(tag: "b", name: "B", client: FakeServer(key: "b", found: b), hidden: b.isEmpty)]
         return try await MergedServer(members: members, preferred: nil).search("x", artists: 0, albums: 0, songs: 10).song.map(\.id)
+    }
+
+    /// The Songs list: every page of every server, a song on both as one row, by title.
+    func testAllSongsAreJoinedAndSortedByTitle() async throws {
+        let a = [try song("1", "Zebra", "flac", 900), try song("2", "apple", "mp3", 320), try song("3", "Éclair", "flac", 900)]
+        let b = [try song("9", "Mango", "flac", 900), try song("8", "Apple", "flac", 900)]
+        let members = [MergedServer.Member(tag: "", name: "A", client: FakeServer(key: "a", found: a, pageLimit: 2), hidden: false),
+                       MergedServer.Member(tag: "b", name: "B", client: FakeServer(key: "b", found: b, pageLimit: 1), hidden: false)]
+        let songs = try await MergedServer(members: members, preferred: nil).allSongs()
+        XCTAssertEqual(songs.map(\.id), ["b~8|2", "3", "b~9", "1"])  // Apple (the FLAC copy plays), Éclair, Mango, Zebra
     }
 
     /// Two skits of one name on one disc are two songs: only copies on different servers join.

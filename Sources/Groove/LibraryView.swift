@@ -72,7 +72,7 @@ struct LibraryView: View {
         switch choice {
         case .liked: LikedView()
         case .likedAlbums: LikedAlbumsGrid()
-        case .songs: SongsList()
+        case .songs: SongsList(showing: section == .songs)
         case .albums: AlbumsGrid()
         case .artists: ArtistsGrid()
         case .playlists: PlaylistsGrid()
@@ -154,28 +154,23 @@ struct AlbumsGrid: View {
     }
 }
 
-/// Every song in your library, a page of the server at a time as the list scrolls. Shuffle mixes
-/// the whole library, not just the songs loaded so far.
+/// Every song in your library by title, A to Z. Shuffle mixes the whole library.
 struct SongsList: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
     @Environment(MyLibrary.self) private var library
+    /// The Songs section is the one showing: the whole list is only read once it is looked at.
+    let showing: Bool
     @State private var songs: [Song] = []
-    @State private var offset = 0
-    @State private var done = false
-    @State private var loading = false
-    /// Goes up when the list starts over, so a page still on its way for the old one is dropped.
-    @State private var round = 0
     /// The library the list was read for (hidden artists, servers); nil before the first read.
     @State private var readFor: LibraryScope?
     @State private var error: String?
-    private let page = 200
     private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
+    private struct Wanted: Hashable { var scope: LibraryScope; var showing: Bool }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 40) {
             HStack(spacing: 24) {
-                // ponytail: Play queues the songs loaded so far (a page or more), not the whole library.
                 Button { playback.setQueue(songs) } label: { Label("Play", systemImage: "play.fill") }
                     .mainButton(.orange)
                     .disabled(songs.isEmpty)
@@ -183,42 +178,20 @@ struct SongsList: View {
             }
             .buttonStyle(.glass)
             TrackList(songs: songs)
-            if !done {
-                ProgressView().frame(maxWidth: .infinity).onAppear { Task { await loadMore() } }  // reached the end: next page
-            }
+            if readFor != scope, error == nil { ProgressView().frame(maxWidth: .infinity) }
             if let error { Text(error).foregroundStyle(.secondary) }
         }
-        .task(id: scope) {
-            // Only when the library changed, not each time the list shows again (see AlbumsGrid).
-            guard readFor != scope else {
-                if songs.isEmpty, !done { await loadMore() }
-                return
-            }
-            readFor = scope
-            round += 1
-            songs = []; offset = 0; done = false; loading = false
-            await loadMore()
-        }
-    }
-
-    /// Loads pages until one adds something, so a page of hidden artists doesn't stall the list.
-    private func loadMore() async {
-        guard !loading, let client = account.libraryClient else { return }
-        let mine = round
-        loading = true
-        defer { if mine == round { loading = false } }
-        let before = songs.count
-        while !done && songs.count == before {
+        .task(id: Wanted(scope: scope, showing: showing)) {
+            // Once, and again when the library changes; the list is replaced, never emptied (invariant #14).
+            let scope = scope
+            guard showing, readFor != scope, let client = account.libraryClient else { return }
             do {
-                let more = try await client.songs(offset: offset, count: page)
-                guard mine == round else { return }
+                let all = try await client.allSongs()
+                songs = all.filter { $0.isStarred || library.includes($0.artistId) }
+                readFor = scope
                 error = nil
-                offset += more.count
-                songs += more.filter { $0.isStarred || library.includes($0.artistId) }
-                done = more.count < page
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
-                return
             }
         }
     }

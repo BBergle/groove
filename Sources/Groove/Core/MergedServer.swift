@@ -68,6 +68,11 @@ struct MergedServer: MusicServer {
         mergeSongs(try await each { m in try await m.client.songs(offset: offset, count: count).map { tagged($0, m) } })
     }
 
+    /// Each server's whole list, so a song on two servers is one row wherever each lists it.
+    func allSongs() async throws -> [Song] {
+        mergeSongs(try await each { m in try await m.client.allSongs().map { tagged($0, m) } }).sorted(by: Song.byTitle)
+    }
+
     func randomSongs(count: Int) async throws -> [Song] {
         Array(mergeSongs(try await each { m in try await m.client.randomSongs(count: count).map { tagged($0, m) } }).shuffled().prefix(count))
     }

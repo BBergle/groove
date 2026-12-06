@@ -19,8 +19,10 @@ protocol MusicServer: Sendable {
     /// The album with its songs in play order: by disc, then track.
     func album(_ id: String) async throws -> Album
     func search(_ query: String, artists: Int, albums: Int, songs: Int) async throws -> SearchResult
-    /// Every song, a page at a time.
+    /// Every song, a page at a time, in the server's own order.
     func songs(offset: Int, count: Int) async throws -> [Song]
+    /// Every song, by title A to Z.
+    func allSongs() async throws -> [Song]
     /// Songs like this one; empty when the server has nothing to go on.
     func similarSongs(_ songId: String, count: Int) async throws -> [Song]
     func randomSongs(count: Int) async throws -> [Song]
@@ -45,6 +47,35 @@ protocol MusicServer: Sendable {
     /// `submission: false` says what is playing now; `true` counts a play.
     func scrobble(_ songId: String, submission: Bool, at time: Date) async throws
     func lyrics(for song: Song, profile: ServerProfile?) async throws -> Lyrics?
+}
+
+extension MusicServer {
+    // ponytail: reads the whole list and sorts it here, since a Subsonic server has no call for
+    // songs by title; fine for libraries of tens of thousands of songs. Past that, ask Navidrome's
+    // own API (or Plex's sort) for a page at a time.
+    func allSongs() async throws -> [Song] {
+        var all: [Song] = [], seen: Set<String> = []
+        while true {
+            // Until a page brings nothing new: a server may send fewer than asked for.
+            let page = try await songs(offset: all.count, count: 500).filter { seen.insert($0.id).inserted }
+            if page.isEmpty { break }
+            all += page
+            try Task.checkCancellation()
+        }
+        return all.sorted(by: Song.byTitle)
+    }
+}
+
+extension Song {
+    /// Title A to Z as Apple's lists sort (case and accents aside, numbers by value); the same
+    /// title by artist, then album.
+    static func byTitle(_ a: Song, _ b: Song) -> Bool {
+        for (left, right) in [(a.title, b.title), (a.artist ?? "", b.artist ?? ""), (a.album ?? "", b.album ?? "")] {
+            let order = left.localizedStandardCompare(right)
+            if order != .orderedSame { return order == .orderedAscending }
+        }
+        return false
+    }
 }
 
 // The usual sizes, so callers can leave them out.
