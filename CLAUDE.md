@@ -26,8 +26,9 @@ the owner's working preferences. Read it too if it exists.
 | `Core/WeeklyMixes.swift` | Made for You mixes built on the device, saved per ISO week + server + scope |
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
-| `RootView.swift` | Tabs, Settings, tab-reselect (pop to top), back-from-Now-Playing |
+| `RootView.swift` | Tabs, Settings, tab-reselect (pop to top), the Now Playing cover and button |
 | `NowPlayingView.swift` | Now Playing: idle mode, the remote watcher, the lava-lamp `Background` |
+| `NowPlayingButton.swift` | The Now Playing circle left of the tab bar (cover + bars; widens on focus); follows the system tab bar's frame each frame. Now Playing itself is a full-screen cover. |
 | `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift |
 | `HomeView.swift`, `MixViews.swift`, `LibraryView.swift`, `AlbumView.swift`, `ArtistView.swift`, `PlaylistViews.swift`, `SearchView.swift`, `TrackList.swift` | Pages |
 | `AlbumCard.swift` | `Tile`, `Shelf`, `Layout`, `Route`; `RowButtonStyle.swift` is the list row platter |

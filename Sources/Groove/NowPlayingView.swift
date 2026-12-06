@@ -7,6 +7,7 @@ struct NowPlayingView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
+    @Environment(\.dismiss) private var dismiss
     @State private var lyrics = LyricsModel()
     @State private var colors = CoverPalette.quiet
     @State private var panel = NowPlayingView.initialPanel
@@ -38,7 +39,7 @@ struct NowPlayingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, idle ? 0 : 70)  // below the tab bar
+                .padding(.top, idle ? 0 : 40)
                 .padding(.bottom, idle ? 0 : 190)  // above the controls
                 // In turn, so nothing crosses: going idle the controls fade before the cover
                 // grows into their space; waking, the cover settles before they come back.
@@ -57,8 +58,7 @@ struct NowPlayingView: View {
         // No screen saver while music plays on this screen; elsewhere tvOS decides as usual.
         .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .toolbarVisibility(idle ? .hidden : .visible, for: .tabBar)
-        .onExitCommand(perform: idle ? { wake() } : nil)  // Menu wakes first, then goes back as usual
+        .onExitCommand { if idle { wake() } else { dismiss() } }  // Menu wakes first, then goes back
         .background { RemoteActivity(swallow: idle) { wake() } }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))

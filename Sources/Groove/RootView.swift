@@ -6,43 +6,41 @@ struct RootView: View {
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
     @State private var tab = TabChoice.home
-    /// The tab a song was picked on; Menu on Now Playing goes back there (to the same page).
-    @State private var cameFrom: TabChoice?
+    /// Now Playing covers everything; Menu takes it away again, back to the page it came from.
+    @State private var nowPlaying = false
     @State private var returns = 0
     @State private var homePath: [Route] = []
     @State private var libraryPath: [Route] = []
     @State private var searchPath: [Route] = []
 
-    enum TabChoice: Hashable { case nowPlaying, home, library, search, settings }
+    enum TabChoice: Hashable { case home, library, search, settings }
 
     var body: some View {
         @Bindable var actions = actions
         TabView(selection: $tab) {
-            if playback.current != nil {
-                Tab("Now Playing", systemImage: "play.circle", value: TabChoice.nowPlaying) {
-                    NowPlayingView().onExitCommand(perform: cameFrom.map { from in { tab = from; returns += 1 } })
-                }
-            }
             Tab("Home", systemImage: "house", value: TabChoice.home) { browsing($homePath) { HomeView() } }
             Tab("Library", systemImage: "books.vertical", value: TabChoice.library) { browsing($libraryPath) { LibraryView() } }
             Tab(value: TabChoice.search, role: .search) { browsing($searchPath) { SearchView() } }
             Tab("Settings", systemImage: "gearshape", value: TabChoice.settings) { SettingsView() }
         }
-        .environment(\.returnsFromNowPlaying, returns)
-        .onChange(of: playback.queueStarts) {
-            if tab != .nowPlaying { cameFrom = tab }
-            // The first song adds the Now Playing tab in this same update. Selected before UIKit
-            // has the tab, it stays blank (background only, focus in the tab bar), so wait a turn.
-            Task { tab = .nowPlaying }
+        // Now Playing's own button, left of the tab bar, while something is playing.
+        .overlay(alignment: .topLeading) {
+            if playback.current != nil {
+                NowPlayingButton { nowPlaying = true }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .ignoresSafeArea()  // it places itself by the tab bar, in screen points
+            }
         }
-        .onChange(of: tab) { if tab != .nowPlaying { cameFrom = nil } }
+        .environment(\.returnsFromNowPlaying, returns)
+        .onChange(of: playback.queueStarts) { nowPlaying = true }
+        .fullScreenCover(isPresented: $nowPlaying, onDismiss: { returns += 1 }) { NowPlayingView() }
         // The remote's play/pause works on every screen, as in Apple Music.
         .background { TabReselect { popToTop() } }
         .onPlayPauseCommand { if playback.current != nil { playback.toggle() } }
         #if DEBUG
         .task {
             if let route = DebugHooks.openRoute { homePath = [route] }
-            if await DebugHooks.run(account: account, playback: playback), DebugHooks.openRoute == nil { tab = .nowPlaying }
+            if await DebugHooks.run(account: account, playback: playback), DebugHooks.openRoute == nil { nowPlaying = true }
         }
         #endif
         .sheet(item: Binding(get: { actions.adding.map(SongBatch.init) }, set: { actions.adding = $0?.songs })) {
@@ -56,7 +54,7 @@ struct RootView: View {
         case .home: homePath = []
         case .library: libraryPath = []
         case .search: searchPath = []
-        case .nowPlaying, .settings: break
+        case .settings: break
         }
     }
 
