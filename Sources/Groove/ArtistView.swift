@@ -2,8 +2,12 @@ import SwiftUI
 
 struct ArtistView: View {
     @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
     let artistId: String
     @State private var artist: Artist?
+    /// Every album's songs, read once the page is up, so Play and Shuffle start at once.
+    @State private var songs: [String: [Song]] = [:]
+    @FocusState private var playFocused: Bool
     @State private var error: String?
     @State private var kind = AlbumKind.all
     @AppStorage("artistAlbumSort") private var sort = AlbumSort.newest
@@ -16,6 +20,15 @@ struct ArtistView: View {
                     CoverImage(coverId: artist.coverArt, size: 180, round: true)
                     VStack(alignment: .leading, spacing: 20) {
                         Text(artist.name).font(.largeTitle.bold())
+                        // Play goes through the albums shown, in their order; Shuffle mixes the same songs.
+                        let shown = sort.sorted(artist.album.filter(kind.includes)).flatMap { songs[$0.id] ?? [] }
+                        HStack(spacing: 24) {
+                            Button { playback.setQueue(shown) } label: { Label("Play", systemImage: "play.fill") }
+                                .focused($playFocused)
+                            Button { playback.setQueue(shown.shuffled()) } label: { ShuffleLabel() }
+                        }
+                        .buttonStyle(.glass)
+                        .disabled(shown.isEmpty)
                         // Filters only for the kinds this artist has; the sort sticks between artists.
                         HStack(spacing: 16) {
                             if kinds.count > 2 {
@@ -37,6 +50,7 @@ struct ArtistView: View {
                     }
                 }
                 .focusSection()
+                .defaultFocus($playFocused, true, priority: .userInitiated)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 40)
                 LazyVGrid(columns: Layout.grid(), alignment: .leading, spacing: 60) {
@@ -50,7 +64,13 @@ struct ArtistView: View {
         }
         .task {
             guard artist == nil, let client = account.client else { return }
-            do { artist = try await client.artist(artistId) } catch { self.error = error.localizedDescription }
+            do { artist = try await client.artist(artistId) } catch { self.error = error.localizedDescription; return }
+            songs = await withTaskGroup(of: (String, [Song]).self) { group in
+                for album in artist?.album ?? [] { group.addTask { (album.id, (try? await client.album(album.id))?.song ?? []) } }
+                var all: [String: [Song]] = [:]
+                for await (id, list) in group { all[id] = list }
+                return all
+            }
         }
     }
 }
