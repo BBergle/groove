@@ -31,7 +31,9 @@ struct RootView: View {
         .environment(\.returnsFromNowPlaying, returns)
         .onChange(of: playback.queueStarts) {
             if tab != .nowPlaying { cameFrom = tab }
-            tab = .nowPlaying
+            // The first song adds the Now Playing tab in this same update. Selected before UIKit
+            // has the tab, it stays blank (background only, focus in the tab bar), so wait a turn.
+            Task { tab = .nowPlaying }
         }
         .onChange(of: tab) { if tab != .nowPlaying { cameFrom = nil } }
         // The remote's play/pause works on every screen, as in Apple Music.
