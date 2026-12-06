@@ -141,7 +141,7 @@ struct NowPlayingView: View {
         VStack(spacing: 14) {
             Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
-                Button { act { playback.toggleShuffle() } } label: { icon("shuffle", on: playback.shuffle) }
+                Button { act { playback.toggleShuffle() } } label: { toggle(ShuffleIcon().frame(width: 48, height: 32), on: playback.shuffle) }
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
@@ -161,9 +161,11 @@ struct NowPlayingView: View {
     }
 
     /// The same size for every symbol, so the focus circles match.
+    private func icon(_ name: String, on: Bool = false) -> some View { toggle(Image(systemName: name), on: on) }
+
     /// `on`: a switch that is on (shuffle, repeat) sits in a filled circle, plain when off.
-    private func icon(_ name: String, on: Bool = false) -> some View {
-        Image(systemName: name).frame(width: 44, height: 44)
+    private func toggle(_ symbol: some View, on: Bool) -> some View {
+        symbol.frame(width: 44, height: 44)
             .background { Circle().fill(.white.opacity(on ? 0.28 : 0)).padding(-14) }
     }
 

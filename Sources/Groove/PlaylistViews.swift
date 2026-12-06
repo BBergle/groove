@@ -83,7 +83,7 @@ struct PlaylistView: View {
                         HStack(spacing: 24) {
                             Button { playback.setQueue(playlist.entry) } label: { Label("Play", systemImage: "play.fill") }
                                 .mainButton(colors[0])
-                            Button { playback.setQueue(playlist.entry.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                            Button { playback.setQueue(playlist.entry.shuffled()) } label: { ShuffleLabel() }
                         }
                         .buttonStyle(.glass)
                         .disabled(playlist.entry.isEmpty)
@@ -143,7 +143,7 @@ struct LikedView: View {
                     HStack(spacing: 24) {
                         Button { playback.setQueue(starred.song) } label: { Label("Play", systemImage: "play.fill") }
                             .mainButton(.pink)
-                        Button { playback.setQueue(starred.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                        Button { playback.setQueue(starred.song.shuffled()) } label: { ShuffleLabel() }
                     }
                     .buttonStyle(.glass)
                     TrackList(songs: starred.song)

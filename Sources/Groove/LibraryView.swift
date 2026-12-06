@@ -126,7 +126,7 @@ struct SongsList: View {
                 Button { playback.setQueue(songs) } label: { Label("Play", systemImage: "play.fill") }
                     .mainButton(.orange)
                     .disabled(songs.isEmpty)
-                Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { Label("Shuffle", systemImage: "shuffle") }
+                Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { ShuffleLabel() }
             }
             .buttonStyle(.glass)
             TrackList(songs: songs)

@@ -77,7 +77,7 @@ struct AlbumView: View {
                     .mainButton(colors[0])
                     .focused($header, equals: .play)
                     .disabled(album.song.isEmpty)
-                Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                Button { playback.setQueue(album.song.shuffled()) } label: { ShuffleLabel() }
                     .disabled(album.song.isEmpty)
                     .focused($header, equals: .shuffle)
                 Button { actions.toggleStar(album) } label: {

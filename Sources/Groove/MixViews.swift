@@ -59,7 +59,7 @@ struct MixView: View {
                             Button { playback.setQueue(mix.songs) } label: { Label("Play", systemImage: "play.fill") }
                                 .mainButton(MixArt(mix: mix).colors[0])
                                 .focused($playFocused)
-                            Button { playback.setQueue(mix.songs.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
+                            Button { playback.setQueue(mix.songs.shuffled()) } label: { ShuffleLabel() }
                         }
                         .buttonStyle(.glass)
                     }
