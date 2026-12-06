@@ -5,7 +5,10 @@ struct RootView: View {
     @Environment(Playback.self) private var playback
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
-    @State private var tab = TabChoice.home
+    /// Starts on Search, drawn once under black, then Home: tvOS builds a tab (and the search
+    /// keyboard) the first time it shows, which made Search take a second the first time.
+    @State private var tab = TabChoice.search
+    @State private var warmed = false
     /// Now Playing covers everything; Menu takes it away again, back to the page it came from.
     @State private var nowPlaying = false
     @State private var returns = 0
@@ -32,6 +35,14 @@ struct RootView: View {
             }
         }
         .environment(\.returnsFromNowPlaying, returns)
+        // Drawn once under black at launch, then Home.
+        .overlay { if !warmed { Color.black.ignoresSafeArea() } }
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            tab = .home
+            try? await Task.sleep(for: .milliseconds(100))
+            warmed = true
+        }
         .onChange(of: playback.queueStarts) { nowPlaying = true }
         .fullScreenCover(isPresented: $nowPlaying, onDismiss: { returns += 1 }) { NowPlayingView(open: show) }
         // The remote's play/pause works on every screen, as in Apple Music.
