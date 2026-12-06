@@ -253,15 +253,22 @@ struct ArtistsGrid: View {
     @Environment(Account.self) private var account
     @Environment(MyLibrary.self) private var library
     @State private var artists: [Artist] = []
+    /// The servers the artists were read for (see `LibraryScope`).
+    @State private var readFor: Int?
     @State private var error: String?
 
     var body: some View {
         LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
             ForEach(artists.filter { library.includes($0.id) }) { ArtistCard(artist: $0) }
         }
-        .task {
-            guard artists.isEmpty, let client = account.libraryClient else { return }
-            do { artists = try await client.artists() } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        .task(id: account.revision) {
+            // Once, and again when the servers change; the list is replaced, never emptied (invariant #14).
+            guard readFor != account.revision, let client = account.libraryClient else { return }
+            do {
+                artists = try await client.artists()
+                readFor = account.revision
+                error = nil
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
         if let error { Text(error).foregroundStyle(.secondary) }
     }
