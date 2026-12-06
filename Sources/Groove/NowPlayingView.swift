@@ -116,7 +116,9 @@ struct NowPlayingView: View {
                 }
                 .multilineTextAlignment(compact ? .leading : .center)
                 .id(compact)
-                .transition(.opacity)
+                // The old layout goes at once; the new one shows as the cover arrives.
+                .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.3)),
+                                        removal: .opacity.animation(.easeOut(duration: 0.08))))
             }
         }
         .frame(width: compact ? 520 : 900, alignment: compact ? .leading : .center)
