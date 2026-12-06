@@ -30,7 +30,10 @@ struct SearchView: View {
             guard !query.isEmpty, let client = account.client else { result = nil; return }
             try? await Task.sleep(for: .milliseconds(300))  // wait for typing to pause
             guard !Task.isCancelled else { return }
-            result = try? await client.search(query)
+            // Ask for plenty of artists: the one you mean can come after dozens of "X & Y" credits.
+            guard var found = try? await client.search(query, artists: 50) else { return }
+            found.artist = SearchResult.rankedArtists(found.artist, for: query)
+            result = found
         }
     }
 }

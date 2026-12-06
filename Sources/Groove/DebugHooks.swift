@@ -6,6 +6,7 @@ import os
 ///   GROOVE_TEST_PLAY      random | album:<id> | search:<words>   start playing on launch
 ///   GROOVE_TEST_TRACK     index in the album to start from (default 0)
 ///   GROOVE_TEST_SEEK_END  seconds before the track's end to jump to, to hear the join
+///   GROOVE_TEST_SEARCH   words_with_underscores: log what the server finds for them
 ///   GROOVE_TEST_SCRIPT    timed remote presses, e.g. "pause@3;resume@5;seek:60@7;next@9;prev@11"
 ///                         (also playnext@t, playlater@t: queue the album's last song; remove@t: drop the next one)
 /// Track changes and positions are logged under subsystem com.bbergle.groove, category test.
@@ -30,6 +31,13 @@ enum DebugHooks {
     static func run(account: Account, playback: Playback) async -> Bool {
         let env = ProcessInfo.processInfo.environment
         if env["GROOVE_TEST_API"] != nil { await smokeTest(account) }
+        if let words = env["GROOVE_TEST_SEARCH"]?.replacingOccurrences(of: "_", with: " ") {
+            for _ in 0..<50 where account.client == nil { try? await Task.sleep(for: .milliseconds(200)) }
+            if let result = try? await account.client?.search(words, artists: 50) {
+                log.info("TEST: search \(words, privacy: .public): artists \(SearchResult.rankedArtists(result.artist, for: words).map { "\($0.name)(\($0.albumCount))" }.joined(separator: " | "), privacy: .public)")
+                log.info("TEST: search albums \(result.album.map { "\($0.name) [\($0.artist)]" }.joined(separator: " | "), privacy: .public)")
+            }
+        }
         guard let what = env["GROOVE_TEST_PLAY"] else { return false }
         for _ in 0..<50 where account.client == nil { try? await Task.sleep(for: .milliseconds(200)) }
         guard let client = account.client else {

@@ -54,6 +54,9 @@ the owner's working preferences. Read it too if it exists.
   - `GROOVE_TEST_PANEL=lyrics|upNext|audio|none`
   - `GROOVE_TEST_OPEN=album:<id>|artist:<id>|playlist:<id>`
   - `GROOVE_TEST_TRACK`, `GROOVE_TEST_SEEK_END`, `GROOVE_TEST_SCRIPT`
+  - `GROOVE_TEST_SEARCH=words_with_underscores` logs the artists and albums Search would show.
+    Hooks log at info level: `xcrun simctl spawn booted log show --last 3m --info --predicate
+    'subsystem == "com.bbergle.groove" AND category == "test"'` (without `--info` nothing shows).
   - Test runs never scrobble.
 - **Animations:** record with `xcrun simctl io booted recordVideo --codec h264 --force out.mp4`
   (stop it with SIGINT), then make a contact sheet:

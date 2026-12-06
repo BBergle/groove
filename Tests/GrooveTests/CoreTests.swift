@@ -80,6 +80,16 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(MyLibrary.includes(nil, hidden: hidden))
     }
 
+    /// Search puts the artist you named first and drops credits with no albums.
+    func testSearchRanksExactArtistFirst() throws {
+        func artist(_ name: String, _ albums: Int) throws -> Artist {
+            try JSONDecoder().decode(Artist.self, from: Data(#"{"id":"\#(name)","name":"\#(name)","albumCount":\#(albums)}"#.utf8))
+        }
+        let found = try [artist("HOODMAFIA & Roland Jones", 0), artist("Roland Jones & Mari", 0), artist("Roland Jones Tribute", 2),
+                         artist("VaVa", 1), artist("Roland Jones", 41)]
+        XCTAssertEqual(SearchResult.rankedArtists(found, for: "roland jones ").map(\.name), ["Roland Jones", "Roland Jones Tribute", "VaVa"])
+    }
+
     /// Weekly mixes turn over on Monday: Sunday and Monday are different weeks, Monday to Sunday the same.
     func testMixWeekStartsMonday() throws {
         func day(_ d: Int) -> Date { DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: d, hour: 12).date! }

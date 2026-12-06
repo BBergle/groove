@@ -166,6 +166,19 @@ struct SearchResult: Decodable, Sendable {
     }
 }
 
+extension SearchResult {
+    /// Artists worth showing for a search: only those with albums (servers also list every
+    /// "X & Y" credit as an artist with none, and their pages are empty), the exact name first,
+    /// then names that start with the words, then the biggest catalogs.
+    static func rankedArtists(_ artists: [Artist], for query: String) -> [Artist] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        func rank(_ a: Artist) -> Int { a.name.lowercased() == q ? 0 : a.name.lowercased().hasPrefix(q) ? 1 : 2 }
+        return artists.filter { $0.albumCount > 0 }.enumerated()
+            .sorted { (rank($0.element), -$0.element.albumCount, $0.offset) < (rank($1.element), -$1.element.albumCount, $1.offset) }
+            .map(\.element)
+    }
+}
+
 enum AlbumListType: String, Sendable {
     case newest, recent, frequent, random, starred
     case alphabetical = "alphabeticalByName"
