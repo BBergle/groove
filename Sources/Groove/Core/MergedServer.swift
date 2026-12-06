@@ -123,8 +123,11 @@ struct MergedServer: MusicServer {
         var album = try first(mergeAlbums(found), id)
         let copies = found.flatMap(\.self)
         // In the play order of the copy with the most songs; songs only on another copy go last.
-        let order = copies.max { $0.song.count < $1.song.count }?.song.map(Self.key(of:)) ?? []
-        album.song = mergeSongs(copies.map(\.song)).sorted { (order.firstIndex(of: Self.key(of: $0)) ?? .max) < (order.firstIndex(of: Self.key(of: $1)) ?? .max) }
+        let longest = copies.max { $0.song.count < $1.song.count }?.song ?? []
+        let place = Dictionary(longest.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        album.song = mergeSongs(copies.map(\.song)).enumerated()
+            .map { (song: $1, at: $1.id.split(separator: "|").compactMap { place[String($0)] }.min() ?? .max, was: $0) }
+            .sorted { ($0.at, $0.was) < ($1.at, $1.was) }.map(\.song)
         album.songCount = album.song.count
         album.duration = album.song.reduce(0) { $0 + $1.duration }
         return album
@@ -318,9 +321,11 @@ struct MergedServer: MusicServer {
     // MARK: Joining
 
     /// Lowercase letters and digits only, accents dropped: "Beyoncé – Lemonade" and "beyonce lemonade" match.
+    /// A name with neither ("?", "…") stays as it is, so such names don't all match each other.
     static func norm(_ text: String) -> String {
-        String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).unicodeScalars
+        let plain = String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).unicodeScalars
             .filter(CharacterSet.alphanumerics.contains).map(Character.init))
+        return plain.isEmpty ? text.lowercased() : plain
     }
 
     static func key(of album: Album) -> String { norm(album.artist) + "|" + norm(album.name) }
@@ -357,7 +362,7 @@ struct MergedServer: MusicServer {
 
     /// One song for each set of copies, the copy to play first in its id.
     private func mergeSongs(_ lists: [[Song]]) -> [Song] {
-        group(lists.flatMap(\.self), by: Self.key(of:)).map { copies in
+        group(lists.flatMap(\.self), by: Self.key(of:), alike: { $0.track == $1.track }).map { copies in
             let best = preferred.flatMap { key in copies.first { route(of: $0)?.client.key == key } }
                 ?? copies.dropFirst().reduce(copies[0]) { best, copy in
                     Self.better(copy, local: route(of: copy)?.local ?? false, than: best, local: route(of: best)?.local ?? false) ? copy : best
@@ -370,7 +375,7 @@ struct MergedServer: MusicServer {
     }
 
     private func mergeAlbums(_ lists: [[Album]]) -> [Album] {
-        group(lists.flatMap(\.self), by: Self.key(of:)).map { copies in
+        group(lists.flatMap(\.self), by: Self.key(of:), alike: { $0.year == $1.year }).map { copies in
             var album = copies[0]
             album.id = copies.map(\.id).joined(separator: "|")
             album.artistId = joinedIds(copies.map(\.artistId))
@@ -406,16 +411,29 @@ struct MergedServer: MusicServer {
 
     private func route(of song: Song) -> Member? { try? route(song.id).0 }
 
-    /// Items grouped by key, in the order each key first shows up.
-    private func group<T>(_ items: [T], by key: (T) -> String) -> [[T]] {
-        var order: [String] = []
-        var groups: [String: [T]] = [:]
+    /// Items grouped by key, in the order each group first shows up. A group takes one copy from
+    /// each server, so one server's own things of the same name stay apart (two "Interlude"s on a
+    /// disc, an artist's three albums all called "Weezer"). Each joins the other server's copy that
+    /// is `alike` (same track number, same year) when there is one, else the first still free.
+    private func group<T: Tagged>(_ items: [T], by key: (T) -> String, alike: (T, T) -> Bool = { _, _ in true }) -> [[T]] {
+        var groups: [[T]] = []
+        var servers: [Set<Substring>] = []  // the servers each group has a copy from
+        var places: [String: [Int]] = [:]   // the groups under each key
         for item in items {
             let k = key(item)
-            if groups[k] == nil { order.append(k) }
-            groups[k, default: []].append(item)
+            let parts = item.id.split(separator: "~", maxSplits: 1)
+            let server = parts.count == 2 ? parts[0] : ""
+            let free = places[k]?.filter { !servers[$0].contains(server) } ?? []
+            if let at = free.first(where: { alike(groups[$0][0], item) }) ?? free.first {
+                groups[at].append(item)
+                servers[at].insert(server)
+            } else {
+                places[k, default: []].append(groups.count)
+                groups.append([item])
+                servers.append([server])
+            }
         }
-        return order.map { groups[$0]! }
+        return groups
     }
 }
 

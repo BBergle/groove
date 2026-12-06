@@ -35,8 +35,33 @@ private struct FakeServer: MusicServer {
 }
 
 final class MergedServerTests: XCTestCase {
-    private func song(_ id: String, _ title: String, _ suffix: String, _ bitRate: Int, starred: Bool = false) throws -> Song {
-        try JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#(id)","title":"\#(title)","album":"Yes Album","suffix":"\#(suffix)","bitRate":\#(bitRate)\#(starred ? #","starred":"x""# : "")}"#.utf8))
+    private func song(_ id: String, _ title: String, _ suffix: String, _ bitRate: Int, starred: Bool = false, track: Int? = nil) throws -> Song {
+        try JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#(id)","title":"\#(title)","album":"Yes Album","suffix":"\#(suffix)","bitRate":\#(bitRate)\#(starred ? #","starred":"x""# : "")\#(track.map { #","track":\#($0)"# } ?? "")}"#.utf8))
+    }
+
+    private func found(_ a: [Song], _ b: [Song] = []) async throws -> [String] {
+        let members = [MergedServer.Member(tag: "", name: "A", client: FakeServer(key: "a", found: a), hidden: false),
+                       MergedServer.Member(tag: "b", name: "B", client: FakeServer(key: "b", found: b), hidden: b.isEmpty)]
+        return try await MergedServer(members: members, preferred: nil).search("x", artists: 0, albums: 0, songs: 10).song.map(\.id)
+    }
+
+    /// Two skits of one name on one disc are two songs: only copies on different servers join.
+    func testOneServersSameNamedSongsStayApart() async throws {
+        let ids = try await found([try song("1", "Interlude", "flac", 900, track: 3), try song("2", "Interlude", "flac", 900, track: 7)])
+        XCTAssertEqual(ids, ["1", "2"])
+    }
+
+    /// Each joins its own copy on the other server: the one with the same track number, whatever the order.
+    func testSameNamedSongsJoinTheirOwnCopies() async throws {
+        let ids = try await found([try song("1", "Interlude", "flac", 900, track: 3), try song("2", "Interlude", "flac", 900, track: 7)],
+                                  [try song("9", "Interlude", "flac", 900, track: 7), try song("8", "Interlude", "flac", 900, track: 3)])
+        XCTAssertEqual(ids, ["1|b~8", "2|b~9"])
+    }
+
+    /// Names with no letters or digits ("?", "…") still tell songs apart.
+    func testNamesOfOnlySymbolsDontAllMatch() async throws {
+        let ids = try await found([try song("1", "?", "flac", 900)], [try song("9", "…", "flac", 900)])
+        XCTAssertEqual(ids, ["1", "b~9"])
     }
 
     private func merged(prefer: String?) throws -> MergedServer {
