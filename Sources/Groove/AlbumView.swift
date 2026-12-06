@@ -51,6 +51,9 @@ struct AlbumView: View {
             info(album)
         }
         .focusSection()
+        // Coming down from the tab bar (or up from the songs) lands on Play, not on the artist's
+        // name, which is merely nearest.
+        .defaultFocus($header, .play, priority: .userInitiated)
     }
 
     private func info(_ album: Album) -> some View {
