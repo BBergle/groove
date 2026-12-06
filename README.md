@@ -9,9 +9,9 @@ Available for Apple TV today, with iPhone, iPad, and Mac apps planned. Connects 
 | | |
 |---|---|
 | ![Home](docs/screenshots/home.jpg) | ![Album](docs/screenshots/album.jpg) |
-| ![Library](docs/screenshots/library.jpg) | ![Audio details](docs/screenshots/audio-details.jpg) |
-
-![Now Playing with controls hidden](docs/screenshots/now-playing.jpg)
+| ![Library](docs/screenshots/library.jpg) | ![Songs](docs/screenshots/songs.jpg) |
+| ![Up Next](docs/screenshots/up-next.jpg) | ![Audio details](docs/screenshots/audio-details.jpg) |
+| ![Settings](docs/screenshots/settings.jpg) | ![Now Playing with controls hidden](docs/screenshots/now-playing.jpg) |
 
 ## Features
 
