@@ -125,7 +125,7 @@ struct PlaylistView: View {
     }
 }
 
-/// Everything you have liked: songs, then albums and artists.
+/// The songs you liked. (Liked albums have their own section.)
 struct LikedView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
@@ -135,8 +135,8 @@ struct LikedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 40) {
             if let starred {
-                if starred.song.isEmpty && starred.album.isEmpty && starred.artist.isEmpty {
-                    Text("Nothing liked yet. Tap the heart on Now Playing or an album, or long-press a song and choose Like.").foregroundStyle(.secondary)
+                if starred.song.isEmpty {
+                    Text("No liked songs yet. Tap the heart on Now Playing, or long-press a song and choose Like.").foregroundStyle(.secondary)
                 }
                 if !starred.song.isEmpty {
                     HStack(spacing: 24) {
@@ -146,12 +146,6 @@ struct LikedView: View {
                     }
                     .buttonStyle(.glass)
                     TrackList(songs: starred.song)
-                }
-                if !starred.album.isEmpty {
-                    Shelf(title: "Liked Albums", columns: 4) { ForEach(starred.album) { AlbumCard(album: $0) } }
-                }
-                if !starred.artist.isEmpty {
-                    Shelf(title: "Liked Artists", columns: 5) { ForEach(starred.artist) { ArtistCard(artist: $0) } }
                 }
             } else if let error {
                 Text(error).foregroundStyle(.secondary)

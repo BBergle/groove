@@ -4,11 +4,12 @@ import SwiftUI
 /// focus down the list switches sections, the way tvOS sidebars do.
 struct LibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case liked = "Liked Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
+        case liked = "Liked Songs", likedAlbums = "Liked Albums", albums = "Albums", artists = "Artists", playlists = "Playlists"
         var id: Self { self }
         var icon: String {
             switch self {
             case .liked: "heart"
+            case .likedAlbums: "heart.square"
             case .albums: "square.stack"
             case .artists: "music.mic"
             case .playlists: "music.note.list"
@@ -36,6 +37,7 @@ struct LibraryView: View {
             ScrollView {
                 switch section {
                 case .liked: LikedView()
+                case .likedAlbums: LikedAlbumsGrid()
                 case .albums: AlbumsGrid()
                 case .artists: ArtistsGrid()
                 case .playlists: PlaylistsGrid()
@@ -89,6 +91,31 @@ struct AlbumsGrid: View {
                 return
             }
         }
+    }
+}
+
+/// The albums you liked, newest like first, as the server lists them.
+struct LikedAlbumsGrid: View {
+    @Environment(Account.self) private var account
+    @Environment(LibraryActions.self) private var actions
+    @State private var albums: [Album]?
+    @State private var error: String?
+
+    var body: some View {
+        // Unliking one here takes it away at once.
+        let shown = albums?.filter(actions.isStarred) ?? []
+        if albums != nil && shown.isEmpty {
+            Text("No liked albums yet. Choose Like in an album's menu, or the heart on its page.").foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
+            ForEach(shown) { AlbumCard(album: $0) }
+        }
+        .task {
+            guard let client = account.client else { return }
+            do { albums = try await client.starred().album } catch { self.error = error.localizedDescription }
+        }
+        if let error { Text(error).foregroundStyle(.secondary) }
     }
 }
 

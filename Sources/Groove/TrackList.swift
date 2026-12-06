@@ -48,20 +48,20 @@ struct TrackList<Extra: View>: View {
     private func row(_ song: Song) -> some View {
         HStack(spacing: 24) {
             if numbered {
-                Text(song.track.map(String.init) ?? "").frame(width: 50, alignment: .trailing).foregroundStyle(.secondary)
+                Text(song.track.map(String.init) ?? "").font(.title3).frame(width: 60, alignment: .trailing).foregroundStyle(.secondary)
             } else {
-                CoverImage(coverId: song.coverArt, size: 84)
+                CoverImage(coverId: song.coverArt, size: 110)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).lineLimit(1)
+                Text(song.title).font(.title3).lineLimit(1)
                 if !numbered {
-                    Text(song.displayArtist ?? song.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(song.displayArtist ?? song.artist ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer()
             if actions.isStarred(song) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink) }
             if playback.current?.id == song.id { Image(systemName: "speaker.wave.2.fill") }
-            Text(clock(song.duration)).foregroundStyle(.secondary).monospacedDigit()
+            Text(clock(song.duration)).font(.title3).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 }
