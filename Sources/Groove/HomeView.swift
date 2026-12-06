@@ -4,7 +4,6 @@ import SwiftUI
 /// then what you played lately, what is new in the library and your most played.
 struct HomeView: View {
     @Environment(Account.self) private var account
-    @Environment(Playback.self) private var playback
     @Environment(MyLibrary.self) private var library
     @State private var shelves: [Row] = []
     @State private var mixes: [Mix] = []
@@ -26,8 +25,6 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { Label("Shuffle Library", systemImage: "shuffle") }
-                    .buttonStyle(.glass)
                 if !library.pins.isEmpty {
                     Shelf(title: "Pinned") { ForEach(library.pins) { PinCard(pin: $0) } }
                 }

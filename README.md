@@ -32,7 +32,7 @@ self-hosted servers (Plex first) to come. MIT licensed.
   10 seconds at a time, slide your thumb to scrub; play/pause anywhere; Control Center and the
   system Now Playing.
 - Likes for songs and albums, playlists (create, add, remove), long-press menus (Play Next,
-  Play Later, Like, Add to Playlist, Go to Album/Artist), Start Station, Shuffle Library, and
+  Play Later, Like, Add to Playlist, Go to Album/Artist), Start Station, and
   scrobbling to the server (and on to Last.fm/ListenBrainz if the server is set up for it).
 
 ## Sound path
