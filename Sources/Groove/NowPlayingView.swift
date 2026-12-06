@@ -86,6 +86,7 @@ struct NowPlayingView: View {
                 let closing = panel
                 withAnimation(.smooth) { panel = panelBefore }
                 panelButton = closing
+                lastActivity = Date()
             } else {
                 dismiss()
             }
@@ -279,8 +280,14 @@ struct NowPlayingView: View {
             .animation(.easeOut(duration: 0.2), value: on)
     }
 
-    /// A press while the controls are hidden only brings them back.
-    private func act(_ action: () -> Void) { if idle { wake() } else { action() } }
+    /// A press while the controls are hidden only brings them back. Any press starts the idle wait
+    /// over: a click on a button counts as much as an arrow, or the controls could fade a moment
+    /// after one was used.
+    private func act(_ action: () -> Void) {
+        if idle { return wake() }
+        lastActivity = Date()
+        action()
+    }
 
     /// A skip: keeps the controls up if they are, but doesn't bring them back.
     private func keepAwake() { if !idle { lastActivity = Date() } }

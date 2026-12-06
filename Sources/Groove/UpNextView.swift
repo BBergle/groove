@@ -57,6 +57,14 @@ struct UpNextView: View {
         }
         .frame(maxWidth: 900, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The song that plays next takes focus: when the list opens, and whenever focus comes
+        // into it. (Left to itself, tvOS picks the row nearest the button below, mid-list.)
+        .focusSection()
+        .defaultFocus($focused, upNext.first?.id, priority: .userInitiated)
+        .task {
+            try? await Task.sleep(for: .milliseconds(350))  // the panel has slid in
+            if focused == nil { focused = playback.upNext.first?.id }
+        }
         .animation(.easeOut(duration: 0.2), value: moving)
         // Menu sets the song down rather than closing Now Playing; so does focus leaving it, or
         // the song starting to play.
