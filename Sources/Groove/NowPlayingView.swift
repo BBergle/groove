@@ -136,12 +136,16 @@ struct NowPlayingView: View {
         VStack(spacing: 14) {
             Timeline(focus: $timelineFocused, activity: wake) { act { playback.toggle() } }
             HStack(spacing: 36) {
+                Button { act { playback.toggleShuffle() } } label: { icon("shuffle", on: playback.shuffle) }
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
                 Button { act { toggle(.audio) } } label: { icon("waveform") }
+                Button { act { playback.cycleRepeat() } } label: {
+                    icon(playback.repeatMode == .one ? "repeat.1" : "repeat", on: playback.repeatMode != .off)
+                }
             }
             .buttonStyle(IconButtonStyle())
             .font(.title3)
@@ -152,7 +156,11 @@ struct NowPlayingView: View {
     }
 
     /// The same size for every symbol, so the focus circles match.
-    private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 44, height: 44) }
+    /// `on` puts a dot under a switch that is on (shuffle, repeat).
+    private func icon(_ name: String, on: Bool = false) -> some View {
+        Image(systemName: name).frame(width: 44, height: 44)
+            .overlay(alignment: .bottom) { Circle().frame(width: 6, height: 6).offset(y: 12).opacity(on ? 1 : 0) }
+    }
 
     /// A press while the controls are hidden only brings them back.
     private func act(_ action: () -> Void) { if idle { wake() } else { action() } }

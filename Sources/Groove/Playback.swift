@@ -46,6 +46,11 @@ final class Playback {
             sendNext()
         }
     }
+    /// Upcoming songs in a random order (the song playing stays put); off puts the order back.
+    private(set) var shuffle = false
+    var repeatMode = RepeatMode.off { didSet { sendNext() } }
+    enum RepeatMode { case off, all, one }
+
     var elapsed: Double { Double(positionMs) / 1000 }
     var duration: Double { Double(durationMs) / 1000 }
 
@@ -59,6 +64,10 @@ final class Playback {
     @ObservationIgnored private var nowPlayingSent: UUID?
     @ObservationIgnored private var artwork: (id: String, art: MPMediaItemArtwork)?
     @ObservationIgnored private var ticks = 0
+    /// The queue's order before shuffling, to put back.
+    @ObservationIgnored private var unshuffled: [QueueEntry]?
+    /// Repeat one: the song playing again, under a fresh entry so the engine sees a new track.
+    @ObservationIgnored private var again: QueueEntry?
 
     init() {
         AudioSession.configure()
@@ -78,10 +87,39 @@ final class Playback {
 
     func setQueue(_ songs: [Song], startIndex: Int = 0) {
         guard songs.indices.contains(startIndex) else { return }
-        queue = songs.map(QueueEntry.init)
+        var entries = songs.map(QueueEntry.init)
+        var at = startIndex
+        if shuffle {  // the song picked first, the rest mixed
+            unshuffled = entries
+            let first = entries.remove(at: startIndex)
+            entries = [first] + entries.shuffled()
+            at = 0
+        }
+        queue = entries
         queueStarts += 1
         wantsPlay = true
-        start(at: startIndex)
+        start(at: at)
+    }
+
+    func toggleShuffle() {
+        if let original = unshuffled {
+            // ponytail: songs added while shuffled go to the end when the order comes back.
+            let kept = original.filter(queue.contains), added = queue.filter { !original.contains($0) }
+            let playing = currentEntry
+            queue = kept + added
+            index = playing.flatMap(queue.firstIndex) ?? 0
+            unshuffled = nil
+        } else if !queue.isEmpty {
+            unshuffled = queue
+            queue = Array(queue[...index]) + queue[(index + 1)...].shuffled()
+        }
+        shuffle.toggle()
+        sendNext()
+    }
+
+    /// Off, then all, then one, as other players cycle.
+    func cycleRepeat() {
+        repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off }
     }
 
     func play() {
@@ -105,8 +143,7 @@ final class Playback {
     func toggle() { wantsPlay ? pause() : play() }
 
     func next() {
-        guard index + 1 < queue.count else { return }
-        start(at: index + 1)
+        if index + 1 < queue.count { start(at: index + 1) } else if repeatMode == .all { start(at: 0) }
     }
 
     /// Back to the start of the song, or to the one before when near its start.
@@ -133,6 +170,8 @@ final class Playback {
         queue = []
         index = 0
         positionMs = 0
+        unshuffled = nil
+        again = nil
         wantsPlay = false
         isPlaying = false
         isLoading = false
@@ -226,7 +265,7 @@ final class Playback {
     /// Tells the engine what follows the song playing, downloading it first if needed.
     private func sendNext() {
         guard let client, let entry = currentEntry, !isLoading else { return }
-        guard let following = queue[safe: index + 1] else {
+        guard let following = following() else {
             engine.setNext(.none, after: entry.id)
             return
         }
@@ -245,9 +284,20 @@ final class Playback {
             }
             engine.setNext(.pending, after: entry.id)
             guard let url = try? await TrackLoader.shared.file(for: following.song, client: client, keep: keep),
-                  currentEntry == entry, queue[safe: index + 1] == following else { return }
+                  currentEntry == entry, following == self.following() else { return }
             engine.setNext(join(into: following, url: url), after: entry.id)
         }
+    }
+
+    /// What plays after the song playing: the next in the queue, or with repeat on, the first
+    /// again (all) or this one again (one, or all with a single song).
+    private func following() -> QueueEntry? {
+        guard let current = currentEntry else { return nil }
+        if repeatMode == .one || (repeatMode == .all && queue.count == 1) {
+            if again?.song.id != current.song.id { again = QueueEntry(current.song) }
+            return again
+        }
+        return queue[safe: index + 1] ?? (repeatMode == .all ? queue.first : nil)
     }
 
     /// How the song playing hands over to `following`: a crossfade between different albums when
@@ -268,7 +318,7 @@ final class Playback {
 
     /// The songs eviction must not delete: the one playing and the next.
     private var keepIds: Set<String> {
-        Set([queue[safe: index], queue[safe: index + 1]].compactMap { $0?.song.id })
+        Set([queue[safe: index], queue[safe: index + 1], repeatMode == .all ? queue.first : nil].compactMap { $0?.song.id })
     }
 
     /// Follows the engine: position, play state, and the join into the next track.
@@ -280,6 +330,12 @@ final class Playback {
             // The engine has carried on into the next track.
             index = at
             announce(queue[at])
+            sendNext()
+        } else if let repeated = again, position.entry == repeated.id {
+            // Repeat one came round: the fresh entry takes the song's place in the queue.
+            queue[index] = repeated
+            again = nil
+            announce(repeated)
             sendNext()
         }
         positionMs = Int(position.seconds * 1000)
