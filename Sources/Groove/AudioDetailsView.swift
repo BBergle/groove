@@ -10,36 +10,32 @@ struct AudioDetailsView: View {
         let audio = playback.audio
         let song = playback.current
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text("Audio Details").font(.title3.bold())
                 let warnings = warnings(audio)
                 if warnings.isEmpty {
-                    Label("Bit-for-bit path: no conversion, no fold-down", systemImage: "checkmark.seal").foregroundStyle(.green).font(.callout)
+                    pill("Bit-perfect", icon: "checkmark.seal.fill", color: .green)
                 }
-                ForEach(warnings, id: \.self) { warning in
-                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.yellow).font(.callout)
-                }
-                section("File", [
-                    ("Codec", codec(audio, song)),
-                    ("Sample rate", hz(audio.sourceRate)),
-                    ("Bit depth", song?.bitDepth.map { "\($0)-bit" } ?? "Unknown"),
-                    ("Channels", "\(audio.sourceChannels) · \(audio.sourceLayout)"),
-                ])
-                section("Groove plays", [
-                    ("Sample rate", hz(audio.playerRate) + (audio.converting ? "  (converted, mastering quality)" : "")),
-                    ("Channels", "\(audio.playerChannels)"),
-                    ("Mixed to", audio.mixChannels > 0 ? "\(audio.mixChannels) channels" : "—"),
-                ])
-                section("Apple TV sends", [
-                    ("Output", "\(output.portName) (\(output.portType))"),
-                    ("Sample rate", hz(output.sampleRate) + "  (asked for \(hz(output.preferredSampleRate)))"),
-                    ("Channels", "\(output.channels) of \(output.maximumChannels) available"),
-                    ("Speaker map", output.channelLabels.isEmpty ? "—" : output.channelLabels.joined(separator: " ")),
-                    ("Rendering", output.renderingMode + (output.spatialAudio ? " · Spatial Audio on" : "")),
-                    ("Latency", "\(output.latencyMs) ms"),
-                ])
+                ForEach(warnings, id: \.self) { pill($0, icon: "exclamationmark.triangle.fill", color: .yellow) }
+                card("File", icon: "doc",
+                     headline: [codec(audio, song), hz(audio.sourceRate), song?.bitDepth.map { "\($0)-bit" }].compactMap { $0 }.joined(separator: " · "),
+                     detail: "\(audio.sourceChannels) ch · \(audio.sourceLayout)")
+                arrow
+                card("Groove", icon: "waveform",
+                     headline: "\(hz(audio.playerRate)) · \(audio.playerChannels) ch",
+                     detail: [audio.converting ? "Converted, mastering quality" : "No conversion",
+                              audio.mixChannels > 0 && audio.mixChannels != audio.playerChannels ? "mixed to \(audio.mixChannels) ch" : nil].compactMap { $0 }.joined(separator: " · "))
+                arrow
+                card("Apple TV → " + port, icon: "appletv",
+                     headline: "\(hz(output.sampleRate)) · \(output.channels) of \(output.maximumChannels) ch",
+                     detail: [output.channelLabels.isEmpty ? nil : output.channelLabels.joined(separator: " "),
+                              output.renderingMode == "Not applicable" ? nil : output.renderingMode,
+                              output.spatialAudio ? "Spatial Audio" : nil,
+                              "\(output.latencyMs) ms",
+                              abs(output.preferredSampleRate - output.sampleRate) > 1 ? "asked for \(hz(output.preferredSampleRate))" : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
             }
-            .focusable()
+            .focusable()  // so a long panel (many speakers) can still scroll
         }
         .task {
             while !Task.isCancelled {
@@ -63,17 +59,32 @@ struct AudioDetailsView: View {
         return out
     }
 
-    private func section(_ title: String, _ rows: [(String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.callout.bold()).foregroundStyle(.secondary)
-            ForEach(rows, id: \.0) { row in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(row.0).frame(width: 220, alignment: .leading).foregroundStyle(.secondary)
-                    Text(row.1)
-                }
-                .font(.caption)
-            }
+    /// The port's name, with its kind when that says something more ("HDMI", not "Speaker (Speaker)").
+    private var port: String {
+        output.portName == output.portType ? output.portName : "\(output.portName) (\(output.portType))"
+    }
+
+    private func pill(_ text: String, icon: String, color: Color) -> some View {
+        Label { Text(text) } icon: { Image(systemName: icon).foregroundStyle(color) }
+            .font(.caption.bold())
+            .padding(.horizontal, 18).padding(.vertical, 8)
+            .glassEffect(.regular.tint(.black.opacity(0.3)), in: .capsule)
+    }
+
+    /// One stop on the way from the file to the receiver.
+    private func card(_ title: String, icon: String, headline: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title.uppercased(), systemImage: icon).font(.caption2.bold()).foregroundStyle(.secondary)
+            Text(headline).font(.callout.bold())
+            Text(detail).font(.caption).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        .glassEffect(.regular.tint(.black.opacity(0.3)), in: .rect(cornerRadius: 24))
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.down").font(.caption.bold()).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 
     /// "FLAC", or "ALAC (m4a)" when the container says more than the codec.
