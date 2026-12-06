@@ -19,8 +19,8 @@ struct QueueEntry: Identifiable, Hashable, Sendable {
 /// Control Center, and calls or other apps taking the sound.
 @MainActor @Observable
 final class Playback {
-    var client: SubsonicClient? {
-        didSet { if client?.baseURL != oldValue?.baseURL || client?.username != oldValue?.username { stop() } }
+    var client: (any MusicServer)? {
+        didSet { if client?.key != oldValue?.key { stop() } }
     }
 
     private(set) var queue: [QueueEntry] = []

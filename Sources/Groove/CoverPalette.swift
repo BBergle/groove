@@ -11,7 +11,7 @@ enum CoverPalette {
     nonisolated static let count = 6
     static let quiet: [Color] = [0.16, 0.1, 0.22, 0.05, 0.13, 0.19].map { Color(white: $0) }
 
-    static func colors(_ coverId: String, client: SubsonicClient) async -> [Color] {
+    static func colors(_ coverId: String, client: any MusicServer) async -> [Color] {
         if let known = cache[coverId] { return known }
         let url = client.coverURL(coverId, size: 300)
         let found = await Task.detached { () -> [Color]? in

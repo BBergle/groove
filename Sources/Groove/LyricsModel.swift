@@ -13,7 +13,7 @@ final class LyricsModel {
     var hasSynced: Bool { lyrics?.synced == true }
     var hasAny: Bool { lyrics.map { !$0.isEmpty } ?? false }
 
-    func load(_ song: Song?, client: SubsonicClient?, profile: ServerProfile?) async {
+    func load(_ song: Song?, client: (any MusicServer)?, profile: ServerProfile?) async {
         guard let song, let client else { songId = nil; lyrics = nil; return }
         guard song.id != songId else { return }
         songId = song.id

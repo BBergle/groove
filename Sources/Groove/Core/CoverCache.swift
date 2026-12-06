@@ -21,7 +21,7 @@ final class CoverCache: @unchecked Sendable {  // NSCache and FileManager are th
     func cached(_ id: String, pixels: Int) -> UIImage? { memory.object(forKey: Self.key(id, pixels) as NSString) }
 
     @concurrent
-    func image(_ id: String, pixels: Int, client: SubsonicClient) async -> UIImage? {
+    func image(_ id: String, pixels: Int, client: any MusicServer) async -> UIImage? {
         let key = Self.key(id, pixels)
         if let hit = memory.object(forKey: key as NSString) { return hit }
         let file = folder.appendingPathComponent(key)

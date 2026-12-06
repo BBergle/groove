@@ -24,7 +24,7 @@ actor TrackLoader {
     }
 
     /// The song's file, downloading it if needed. `keep` are songs eviction must leave alone.
-    func file(for song: Song, client: SubsonicClient, keep: Set<String> = []) async throws -> URL {
+    func file(for song: Song, client: any MusicServer, keep: Set<String> = []) async throws -> URL {
         let url = path(for: song)
         if FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)

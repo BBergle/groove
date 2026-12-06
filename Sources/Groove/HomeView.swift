@@ -45,8 +45,8 @@ struct HomeView: View {
                 }
             }
         }
-        .task(id: account.client?.baseURL) { await load() }
-        .task(id: account.client?.baseURL) {
+        .task(id: account.client?.key) { await load() }
+        .task(id: account.client?.key) {
             guard let client = account.client else { return }
             let year = Calendar.current.component(.year, from: .now)
             newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 60)) ?? []

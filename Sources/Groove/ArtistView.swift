@@ -112,7 +112,7 @@ enum AlbumKind: String, CaseIterable {
         if types.contains("album") { return .albums }
         if types.contains("single") || types.contains("ep") { return .singles }
         // ponytail: song-count guess for servers without release types; 6 songs or fewer is an EP.
-        return album.songCount <= 6 ? .singles : .albums
+        return (1...6).contains(album.songCount) ? .singles : .albums  // 0: not known (Plex lists)
     }
 }
 

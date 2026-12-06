@@ -26,7 +26,7 @@ struct GrooveApp: App {
             .onChange(of: account.client == nil, initial: true) { _, signedOut in
                 playback.client = account.client
                 actions.client = account.client
-                library.server = account.client?.baseURL.absoluteString
+                library.server = account.client?.key
                 if signedOut { playback.stop() }
             }
         }

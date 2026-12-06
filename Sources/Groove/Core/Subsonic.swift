@@ -3,7 +3,7 @@ import Foundation
 
 /// A signed-in Navidrome (or any Subsonic/OpenSubsonic) server. Every request is signed with a
 /// fresh salt and token, so a URL from here works once and is never worth keeping.
-struct SubsonicClient: Sendable {
+struct SubsonicClient: MusicServer {
     let baseURL: URL
     let username: String
     private let password: String
@@ -15,6 +15,9 @@ struct SubsonicClient: Sendable {
         self.password = password
         self.session = session
     }
+
+    /// The address alone, as saved data has always been keyed.
+    var key: String { baseURL.absoluteString }
 
     // MARK: Signing in
 

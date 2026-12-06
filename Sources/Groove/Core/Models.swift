@@ -27,6 +27,8 @@ struct Song: LibraryItem, Hashable, Identifiable, Sendable {
     var channelCount: Int?
     var starred: String?
     var isExternal: Bool
+    /// Plex: the file's path on the server (Plex streams a file, not a song id).
+    var file: String?
 
     var isStarred: Bool { starred != nil }
 
@@ -53,6 +55,7 @@ struct Song: LibraryItem, Hashable, Identifiable, Sendable {
         channelCount = c.opt("channelCount")
         starred = c.opt("starred")
         isExternal = c.opt("isExternal") ?? false
+        file = c.opt("file")
     }
 }
 
@@ -221,10 +224,11 @@ struct AnyKey: CodingKey, ExpressibleByStringLiteral {
 
 extension KeyedDecodingContainer where Key == AnyKey {
     /// The value at `key`, or nil when it is missing or has another type. Numbers sent as
-    /// strings (some servers do) are read too.
+    /// strings (some servers do) are read too, and ids sent as numbers (Plex) as strings.
     func opt<T: Decodable>(_ key: AnyKey) -> T? {
         if let value = try? decodeIfPresent(T.self, forKey: key) { return value }
         if T.self == Int.self, let text = try? decodeIfPresent(String.self, forKey: key) { return Int(text) as? T }
+        if T.self == String.self, let number = try? decodeIfPresent(Int.self, forKey: key) { return String(number) as? T }
         return nil
     }
 

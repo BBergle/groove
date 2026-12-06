@@ -25,9 +25,9 @@ enum WeeklyMixes {
 
     /// This week's mixes: the saved ones, or new ones on the first visit of the week.
     /// `hidden`: the artists you hid, whose albums Deep Cuts leaves out unless you liked them.
-    static func thisWeek(client: SubsonicClient, hidden: Set<String>, now: Date = .now) async -> [Mix] {
+    static func thisWeek(client: any MusicServer, hidden: Set<String>, now: Date = .now) async -> [Mix] {
         let scope = "hidden:\(hidden.count)"
-        let week = weekKey(now) + " " + client.baseURL.absoluteString + " " + scope
+        let week = weekKey(now) + " " + client.key + " " + scope
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.week == week {
             return saved.mixes
         }
@@ -43,7 +43,7 @@ enum WeeklyMixes {
         return "\(parts.yearForWeekOfYear ?? 0)-W\(parts.weekOfYear ?? 0)"
     }
 
-    private static func make(client: SubsonicClient, hidden: Set<String>) async -> [Mix] {
+    private static func make(client: any MusicServer, hidden: Set<String>) async -> [Mix] {
         async let frequentList = client.albumList(.frequent, size: 60)
         async let recentList = client.albumList(.recent, size: 60)
         async let randomList = client.albumList(.random, size: 150)
@@ -83,7 +83,7 @@ enum WeeklyMixes {
     }
 
     /// A few songs from each album (skipping intros and skits under a minute), mixed up, at most 50.
-    private static func songs(from albums: [Album], client: SubsonicClient) async -> [Song] {
+    private static func songs(from albums: [Album], client: any MusicServer) async -> [Song] {
         let picked = await withTaskGroup(of: [Song].self) { group in
             for album in albums {
                 group.addTask {

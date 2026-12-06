@@ -5,7 +5,7 @@ import Observation
 /// everywhere at once.
 @MainActor @Observable
 final class LibraryActions {
-    var client: SubsonicClient?
+    var client: (any MusicServer)?
     /// Songs waiting for the Add to Playlist sheet.
     var adding: [Song]?
     /// Bumped after a playlist changes, so lists showing playlists read them again.
@@ -59,7 +59,7 @@ final class LibraryActions {
     }
 
     /// Sends a change; when the server refuses it, `undo` puts the screen back.
-    private func send(undo: @escaping @MainActor () -> Void, _ change: @escaping (SubsonicClient) async throws -> Void) {
+    private func send(undo: @escaping @MainActor () -> Void, _ change: @escaping (any MusicServer) async throws -> Void) {
         guard let client else { return undo() }
         Task {
             do { try await change(client); likesChanged += 1 } catch { undo() }
