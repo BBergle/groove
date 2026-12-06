@@ -57,7 +57,7 @@ final class Playback {
     /// Upcoming songs in a random order (the song playing stays put); off puts the order back.
     private(set) var shuffle = false
     var repeatMode = RepeatMode.off { didSet { sendNext() } }
-    enum RepeatMode { case off, all, one }
+    enum RepeatMode: Hashable { case off, all, one }
 
     var elapsed: Double { Double(positionMs) / 1000 }
     var duration: Double { Double(durationMs) / 1000 }
@@ -128,10 +128,6 @@ final class Playback {
         sendNext()
     }
 
-    /// Off, then all, then one, as other players cycle.
-    func cycleRepeat() {
-        repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off }
-    }
 
     func play() {
         guard current != nil else { return }

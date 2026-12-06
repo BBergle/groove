@@ -39,19 +39,21 @@ struct ShuffleShape: Shape {
     }
 }
 
-/// The Shuffle button label used on album, playlist, mix and library pages. Glass buttons dim a
-/// shape in a label's icon slot but color an image like its text, so the mark goes in as a
-/// template image.
+/// The mark as a template image, for places that dim a shape but color an image like its text
+/// (glass buttons' and menus' icon slots).
+struct ShuffleImage: View {
+    var body: some View {
+        Image(size: CGSize(width: 43, height: 26)) { context in
+            context.fill(ShuffleShape().path(in: CGRect(x: 0, y: 0, width: 43, height: 26)), with: .color(.white))
+        }
+        .renderingMode(.template)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The Shuffle button label used on album, playlist, mix and library pages.
 struct ShuffleLabel: View {
     var body: some View {
-        Label {
-            Text("Shuffle")
-        } icon: {
-            Image(size: CGSize(width: 43, height: 26)) { context in
-                context.fill(ShuffleShape().path(in: CGRect(x: 0, y: 0, width: 43, height: 26)), with: .color(.white))
-            }
-            .renderingMode(.template)
-            .accessibilityHidden(true)
-        }
+        Label { Text("Shuffle") } icon: { ShuffleImage() }
     }
 }

@@ -141,16 +141,13 @@ struct NowPlayingView: View {
         VStack(spacing: 14) {
             Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
-                Button { act { playback.toggleShuffle() } } label: { toggle(ShuffleIcon().frame(width: 48, height: 32), on: playback.shuffle) }
+                playMode
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
                     .focused($heartFocused)
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble") }
                     .opacity(lyrics.hasAny ? 1 : 0.4)
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
                 Button { act { toggle(.audio) } } label: { icon("waveform") }
-                Button { act { playback.cycleRepeat() } } label: {
-                    icon(playback.repeatMode == .one ? "repeat.1" : "repeat", on: playback.repeatMode != .off)
-                }
             }
             .buttonStyle(IconButtonStyle())
             .font(.title3)
@@ -161,6 +158,29 @@ struct NowPlayingView: View {
     }
 
     /// The same size for every symbol, so the focus circles match.
+    /// Shuffle and Repeat in one button: a menu with both. It shows the shuffle mark, or the
+    /// repeat mark when only repeat is on, filled while either is on.
+    private var playMode: some View {
+        return Menu {
+            Toggle(isOn: Binding(get: { playback.shuffle }, set: { _ in wake(); playback.toggleShuffle() })) {
+                Label { Text("Shuffle") } icon: { ShuffleImage() }
+            }
+            Picker("Repeat", selection: Binding(get: { playback.repeatMode }, set: { wake(); playback.repeatMode = $0 })) {
+                Text("Repeat Off").tag(Playback.RepeatMode.off)
+                Label("Repeat All", systemImage: "repeat").tag(Playback.RepeatMode.all)
+                Label("Repeat One", systemImage: "repeat.1").tag(Playback.RepeatMode.one)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            let on = playback.shuffle || playback.repeatMode != .off
+            if !playback.shuffle && playback.repeatMode != .off {
+                toggle(Image(systemName: playback.repeatMode == .one ? "repeat.1" : "repeat"), on: on)
+            } else {
+                toggle(ShuffleIcon().frame(width: 48, height: 32), on: on)
+            }
+        }
+    }
+
     private func icon(_ name: String, on: Bool = false) -> some View { toggle(Image(systemName: name), on: on) }
 
     /// `on`: a switch that is on (shuffle, repeat) sits in a filled circle, plain when off.
