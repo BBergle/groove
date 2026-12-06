@@ -64,7 +64,7 @@ final class CoreTests: XCTestCase {
         context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
         context.setFillColor(CGColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)); context.fill(CGRect(x: 0, y: 40, width: 64, height: 12))
         let colors = try XCTUnwrap(CoverPalette.pick(try XCTUnwrap(context.makeImage())))
-        XCTAssertEqual(colors.count, 4)
+        XCTAssertEqual(colors.count, CoverPalette.count)
         let first = colors[0].resolve(in: EnvironmentValues())
         XCTAssertGreaterThan(first.red, 0.6)
         XCTAssertLessThan(first.green, 0.25)

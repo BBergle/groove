@@ -7,7 +7,9 @@ import SwiftUI
 enum CoverPalette {
     private static var cache: [String: [Color]] = [:]
 
-    static let quiet: [Color] = [Color(white: 0.16), Color(white: 0.1), Color(white: 0.22), Color(white: 0.05)]
+    /// How many colors the background uses.
+    nonisolated static let count = 6
+    static let quiet: [Color] = [0.16, 0.1, 0.22, 0.05, 0.13, 0.19].map { Color(white: $0) }
 
     static func colors(_ coverId: String, client: SubsonicClient) async -> [Color] {
         if let known = cache[coverId] { return known }
@@ -25,10 +27,10 @@ enum CoverPalette {
 
     /// The cover's strongest colors, most of the picture first: pixels are grouped by hue and each
     /// counts by how vivid it is, so a red title on black gives red, not a muddy average. A cover
-    /// with fewer than four vivid hues fills up with its quarter averages (top-left, top-right,
-    /// bottom-left, bottom-right).
+    /// with fewer than `count` vivid hues fills up with the averages of its sixths (three across,
+    /// two down), so a plain cover gives soft shades of itself rather than anything new.
     nonisolated static func pick(_ image: CGImage) -> [Color]? {
-        let side = 32
+        let side = 36  // divides into thirds and halves
         var bytes = [UInt8](repeating: 0, count: side * side * 4)
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
@@ -58,22 +60,22 @@ enum CoverPalette {
             }
         }
         let total = bins.reduce(0) { $0 + $1.weight }
-        let vivid = bins.filter { $0.weight > total * 0.05 }.sorted { $0.weight > $1.weight }.prefix(4)
+        let vivid = bins.filter { $0.weight > total * 0.05 }.sorted { $0.weight > $1.weight }.prefix(count)
             .map { richer($0.r / $0.weight, $0.g / $0.weight, $0.b / $0.weight) }
 
-        let half = side / 2
-        let quarters = [(0, 0), (half, 0), (0, half), (half, half)].map { x0, y0 in
+        let w = side / 3, h = side / 2
+        let sixths = [(0, 0), (w, 0), (2 * w, 0), (0, h), (w, h), (2 * w, h)].map { x0, y0 in
             var r = 0.0, g = 0.0, b = 0.0
-            for y in y0..<(y0 + half) {
-                for x in x0..<(x0 + half) {
+            for y in y0..<(y0 + h) {
+                for x in x0..<(x0 + w) {
                     let p = pixel(x, y)
                     r += p.0; g += p.1; b += p.2
                 }
             }
-            let n = Double(half * half)
+            let n = Double(w * h)
             return richer(r / n, g / n, b / n)
         }
-        return Array((vivid + quarters).prefix(4))
+        return Array((vivid + sixths).prefix(count))
     }
 
     /// Saturated, and bright enough to glow but no brighter than 75% so white text still reads.

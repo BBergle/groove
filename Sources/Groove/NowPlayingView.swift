@@ -153,7 +153,7 @@ struct NowPlayingView: View {
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
 }
 
-/// The cover's four colors, flowing slowly like a lava lamp: the mesh's middle point roams and
+/// The cover's colors, flowing slowly like a lava lamp: the mesh's middle point roams and
 /// the edge midpoints slide along their edges, each on its own blend of slow waves with
 /// unrelated periods, so the pattern never visibly repeats. Dimmed a touch so white text reads
 /// over it.
@@ -179,9 +179,13 @@ private struct Background: View {
         return (sin(t * (0.16 + 0.12 * f) + seed * 2.3) + sin(t * (0.1 + 0.07 * f) + seed * 5.1)) / 2
     }
 
+    /// The strongest color in the middle, the other five around it (two of them twice, never
+    /// beside themselves).
     private var palette: [Color] {
-        let c = colors.count == 4 ? colors : CoverPalette.quiet
-        return [c[0], c[1], c[2], c[1], c[0], c[3], c[2], c[3], c[0]]
+        let c = colors.count == CoverPalette.count ? colors : CoverPalette.quiet
+        return [c[1], c[2], c[3],
+                c[4], c[0], c[5],
+                c[3], c[1], c[2]]
     }
 }
 
