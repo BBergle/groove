@@ -28,7 +28,7 @@ private struct ServersSettings: View {
             SettingsGroup(footer: "Groove joins your servers into one library. A hidden server's music stays out of Groove until you show it again.") {
                 ForEach(account.allServers) { server in
                     PageLink(server.name, detail: server.detail + (server.kind == .subsonic && account.isOcto ? " · Octo" : ""),
-                             value: account.isHidden(server) ? "Hidden" : nil) { ServerPage(server: server) }
+                             value: account.refused.contains(server.key) ? "Sign-In Refused" : account.isHidden(server) ? "Hidden" : nil) { ServerPage(server: server) }
                 }
                 Button { adding = true } label: { Label("Add Server", systemImage: "plus") }
                     .buttonStyle(RowButtonStyle(selected: true))
@@ -62,7 +62,9 @@ private struct ServerPage: View {
                 if let plex = server.plex { InfoRow(title: "Library", value: plex.title) }
                 if !server.user.isEmpty { InfoRow(title: "Signed In As", value: server.user) }
             }
-            SettingsGroup(footer: hidden ? "Its music is out of Groove until you show it again." : "Hiding keeps you signed in; its music leaves Groove until you show it again.") {
+            let refused = account.refused.contains(server.key)
+            SettingsGroup(footer: refused ? "This server refused the saved sign-in, so its music is out of Groove for now. Groove tries again each time it opens; if the password changed, add the server again."
+                          : hidden ? "Its music is out of Groove until you show it again." : "Hiding keeps you signed in; its music leaves Groove until you show it again.") {
                 Button(hidden ? "Show in Library" : "Hide from Library") { account.setHidden(server, !hidden) }
                     .buttonStyle(RowButtonStyle(selected: true))
                     .disabled(!hidden && account.shownServers.count < 2)

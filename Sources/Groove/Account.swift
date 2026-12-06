@@ -46,6 +46,10 @@ final class Account {
     private(set) var revision = 0
     /// Bumped by each sign-in that worked, a server already listed signing in again too.
     private(set) var signIns = 0
+    /// Servers that refused the saved sign-in at launch, by key. They stay saved (a proxy in front
+    /// of a server can answer 401 for a moment) but out of the library until the next launch or
+    /// sign-in.
+    private(set) var refused: Set<String> = []
     private(set) var hidden: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.hidden) ?? [])
     /// The server whose copy plays when a song is on several, by key; nil: the best quality.
     var preferred: String? = UserDefaults.standard.string(forKey: Keys.preferred) {
@@ -64,7 +68,7 @@ final class Account {
         didSet { defaults.set(libraryServer, forKey: Keys.libraryServer) }
     }
     /// The servers shown in Groove, for the Library's choice.
-    var shownServers: [Server] { allServers.filter { !hidden.contains($0.key) } }
+    var shownServers: [Server] { allServers.filter { !hidden.contains($0.key) && !refused.contains($0.key) } }
     /// What the Library page lists: one server's music when one is chosen (and still shown).
     var libraryClient: (any MusicServer)? {
         merged(only: shownServers.contains { $0.key == libraryServer } ? libraryServer : nil)
@@ -72,7 +76,7 @@ final class Account {
 
     /// The servers as one; `only` keeps the lists to that server (the rest still play their songs).
     private func merged(only: String?) -> (any MusicServer)? {
-        let all = allServers
+        let all = allServers.filter { !refused.contains($0.key) }
         guard !all.isEmpty else { return nil }
         let members = all.compactMap { server -> MergedServer.Member? in
             guard let client = server.client else { return nil }
@@ -85,7 +89,7 @@ final class Account {
     }
 
     /// The first server's profile (Octo extensions, version).
-    var profile: ServerProfile? { allServers.first.flatMap { profiles[$0.key] } }
+    var profile: ServerProfile? { allServers.first { !refused.contains($0.key) }.flatMap { profiles[$0.key] } }
     var isOcto: Bool { profile?.isOcto ?? false }
     /// Names "your library" (hidden artists, pins): the first server the library was made with.
     var libraryKey: String? { client == nil ? nil : defaults.string(forKey: Keys.library) }
@@ -130,6 +134,7 @@ final class Account {
             servers.append(server)
         }
         profiles[server.key] = profile
+        refused.remove(server.key)
         signIns += 1
         save()
     }
@@ -139,6 +144,7 @@ final class Account {
         if testServer?.key == server.key { testServer = nil }
         #endif
         servers.removeAll { $0.key == server.key }
+        refused.remove(server.key)
         setHidden(server, false)
         if preferred == server.key { preferred = nil }
         save()
@@ -162,7 +168,8 @@ final class Account {
     }
 
     /// Signs back in on launch from what was saved. Offline is fine: a server is kept and its
-    /// profile is read again the next time this runs. A server that refuses the saved password is dropped.
+    /// profile is read again the next time this runs. A server that refuses the saved sign-in is
+    /// kept too, out of the library for now: see `refused`.
     func restore() async {
         defer { restoring = false }
         #if DEBUG
@@ -200,7 +207,7 @@ final class Account {
         for (key, result, moved) in checked {
             switch result {
             case .success(let profile): profiles[key] = profile
-            case .failure(let error) where (error as? SubsonicError) == .wrongPassword: servers.removeAll { $0.key == key }
+            case .failure(let error) where (error as? SubsonicError) == .wrongPassword: refused.insert(key)
             case .failure: break
             }
             if let moved, let at = servers.firstIndex(where: { $0.key == key }) { servers[at] = moved }
