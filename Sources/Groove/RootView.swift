@@ -75,18 +75,74 @@ struct RootView: View {
 struct SettingsView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
+    @Environment(MyLibrary.self) private var library
+    @State private var confirmAddAll = false
+    @State private var adding = false
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text(account.serverAddress).font(.headline)
-            Text("Signed in as \(account.username)\(account.isOcto ? " · Octo server" : "")").foregroundStyle(.secondary)
-            Picker("Between albums", selection: Binding(get: { playback.crossfadeSeconds }, set: { playback.crossfadeSeconds = $0 })) {
-                Text("Gapless").tag(0)
-                ForEach([3, 6, 9, 12], id: \.self) { Text("Crossfade \($0) s").tag($0) }
+        @Bindable var playback = playback
+        @Bindable var library = library
+        Form {
+                Section {
+                    Choice("Library Shows", selection: $library.showsEverything,
+                           options: [(false, "Artists You Added"), (true, "Everything on the Server")])
+                    Button(adding ? "Adding…" : "Add Every Artist on the Server Now") { confirmAddAll = true }
+                        .disabled(adding)
+                } header: {
+                    Text("Library")
+                } footer: {
+                    Text("\(library.artistIds.count == 1 ? "1 artist" : "\(library.artistIds.count) artists") in your library. Add artists with Add to Library on their page; adding everything now leaves only artists that arrive later to add yourself. Search always covers the whole server.")
+                }
+                Section {
+                    Choice("Between Albums", selection: $playback.crossfadeSeconds,
+                           options: [(0, "Gapless")] + [3, 6, 9, 12].map { ($0, "Crossfade \($0) s") })
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("Songs from the same album always play gaplessly.")
+                }
+                Section {
+                    LabeledContent("Server", value: account.serverAddress)
+                    LabeledContent("Signed In As", value: account.username + (account.isOcto ? " · Octo" : ""))
+                    Button("Sign Out", role: .destructive) { account.signOut() }
+                } header: {
+                    Text("Account")
+                }
             }
-            .frame(width: 900)
-            Text("Songs from the same album always play gaplessly.").font(.caption).foregroundStyle(.secondary)
-            Button("Sign Out", role: .destructive) { account.signOut() }
+            .frame(maxWidth: 1100)
+            .confirmationDialog("Add every artist on the server to your library?", isPresented: $confirmAddAll) {
+                Button("Add All") { Task { await addAll() } }
+            } message: {
+                Text("Artists added to the server later stay out of your library until you add them.")
+            }
+    }
+
+    private func addAll() async {
+        guard let client = account.client else { return }
+        adding = true
+        if let artists = try? await client.artists() { library.add(artists.map(\.id)) }
+        adding = false
+    }
+}
+
+
+/// A settings row that steps to the next value on each click, as tvOS Settings does for short
+/// lists (a picker's own page came up blank inside the tab).
+private struct Choice<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+
+    init(_ title: String, selection: Binding<Value>, options: [(Value, String)]) {
+        self.title = title
+        _selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        let index = options.firstIndex { $0.0 == selection } ?? 0
+        Button { selection = options[(index + 1) % options.count].0 } label: {
+            LabeledContent(title, value: options[index].1)
         }
     }
 }

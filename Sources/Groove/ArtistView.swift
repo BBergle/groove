@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ArtistView: View {
     @Environment(Account.self) private var account
+    @Environment(MyLibrary.self) private var library
     let artistId: String
     @State private var artist: Artist?
     @State private var error: String?
@@ -11,8 +12,12 @@ struct ArtistView: View {
             if let artist {
                 HStack(spacing: 40) {
                     CoverImage(coverId: artist.coverArt, size: 180, round: true)
-                    Text(artist.name).font(.largeTitle.bold())
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text(artist.name).font(.largeTitle.bold())
+                        LibraryButton(artistId: artist.id)
+                    }
                 }
+                .focusSection()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 40)
                 LazyVGrid(columns: Layout.grid(), alignment: .leading, spacing: 60) {
@@ -27,6 +32,19 @@ struct ArtistView: View {
         .task {
             guard artist == nil, let client = account.client else { return }
             do { artist = try await client.artist(artistId) } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// Add to Library, or In Library to take the artist out again.
+struct LibraryButton: View {
+    @Environment(MyLibrary.self) private var library
+    let artistId: String
+
+    var body: some View {
+        let added = library.contains(artistId)
+        Button { library.toggle(artistId) } label: {
+            Label(added ? "In Library" : "Add to Library", systemImage: added ? "checkmark" : "plus")
         }
     }
 }

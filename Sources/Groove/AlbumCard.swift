@@ -23,6 +23,7 @@ struct AlbumCard: View {
 }
 
 struct ArtistCard: View {
+    @Environment(MyLibrary.self) private var library
     let artist: Artist
 
     var body: some View {
@@ -31,6 +32,12 @@ struct ArtistCard: View {
                  subtitle: artist.albumCount == 1 ? "1 album" : "\(artist.albumCount) albums", round: true)
         }
         .buttonStyle(.borderless)
+        .contextMenu {
+            let added = library.contains(artist.id)
+            Button(added ? "Remove from Library" : "Add to Library", systemImage: added ? "minus" : "plus") {
+                library.toggle(artist.id)
+            }
+        }
     }
 }
 

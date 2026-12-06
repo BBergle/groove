@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
+    @Environment(MyLibrary.self) private var library
     @State private var shelves: [Row] = []
     @State private var mixes: [Mix] = []
     @State private var newReleases: [Album] = []
@@ -25,15 +26,18 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                Button { playback.shuffleLibrary() } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                Button { playback.shuffleLibrary(only: library.scope) } label: { Label("Shuffle Library", systemImage: "shuffle") }
                 if !mixes.isEmpty {
                     Shelf(title: "Made for You", columns: 4) { ForEach(mixes) { MixCard(mix: $0) } }
                 }
-                if !newReleases.isEmpty {
-                    Shelf(title: "New Releases") { ForEach(newReleases) { AlbumCard(album: $0) } }
+                let releases = newReleases.filter { library.includes($0.artistId) }
+                if !releases.isEmpty {
+                    Shelf(title: "New Releases") { ForEach(releases) { AlbumCard(album: $0) } }
                 }
                 ForEach(shelves) { row in
-                    Shelf(title: row.title) { ForEach(row.albums) { AlbumCard(album: $0) } }
+                    // Recently Added is the library's; what you played is yours either way.
+                    let albums = row.id == .newest ? row.albums.filter { library.includes($0.artistId) } : row.albums
+                    if !albums.isEmpty { Shelf(title: row.title) { ForEach(albums) { AlbumCard(album: $0) } } }
                 }
                 if loaded && shelves.isEmpty {
                     Text("Play something from your Library and it shows up here.").foregroundStyle(.secondary)
@@ -44,8 +48,8 @@ struct HomeView: View {
         .task(id: account.client?.baseURL) {
             guard let client = account.client else { return }
             let year = Calendar.current.component(.year, from: .now)
-            newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 20)) ?? []
-            mixes = await WeeklyMixes.thisWeek(client: client)
+            newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 60)) ?? []
+            mixes = await WeeklyMixes.thisWeek(client: client, library: library.scope)
         }
     }
 
@@ -54,7 +58,7 @@ struct HomeView: View {
         var found: [Row] = []
         await withTaskGroup(of: (Int, [Album]).self) { group in
             for (index, (type, _)) in Self.plan.enumerated() {
-                group.addTask { (index, (try? await client.albumList(type, size: 20)) ?? []) }
+                group.addTask { (index, (try? await client.albumList(type, size: type == .newest ? 60 : 20)) ?? []) }
             }
             var results: [Int: [Album]] = [:]
             for await (index, albums) in group { results[index] = albums }

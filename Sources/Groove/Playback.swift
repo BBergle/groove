@@ -153,10 +153,12 @@ final class Playback {
     }
 
     /// The whole library, shuffled.
-    func shuffleLibrary() {
+    /// `only`: the artists to keep to (your library), or nil for the whole server.
+    func shuffleLibrary(only artists: Set<String>? = nil) {
         guard let client else { return }
         Task {
-            let songs = (try? await client.randomSongs(count: 200)) ?? []
+            var songs = (try? await client.randomSongs(count: artists == nil ? 200 : 500)) ?? []
+            if let artists { songs = Array(songs.filter { $0.artistId.map(artists.contains) ?? false }.prefix(200)) }
             if !songs.isEmpty { setQueue(songs) }
         }
     }

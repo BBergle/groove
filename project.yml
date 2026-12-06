@@ -30,6 +30,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove
         TARGETED_DEVICE_FAMILY: "3"
+        CODE_SIGN_ENTITLEMENTS: Sources/Groove/Groove.entitlements
   GrooveTests:
     type: bundle.unit-test
     platform: tvOS

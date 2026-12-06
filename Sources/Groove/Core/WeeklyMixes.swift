@@ -24,12 +24,14 @@ enum WeeklyMixes {
     }
 
     /// This week's mixes: the saved ones, or new ones on the first visit of the week.
-    static func thisWeek(client: SubsonicClient, now: Date = .now) async -> [Mix] {
-        let week = weekKey(now) + " " + client.baseURL.absoluteString
+    /// `library`: the artists Deep Cuts keeps to (nil: the whole server).
+    static func thisWeek(client: SubsonicClient, library: Set<String>?, now: Date = .now) async -> [Mix] {
+        let scope = library.map { "mine:\($0.count)" } ?? "all"
+        let week = weekKey(now) + " " + client.baseURL.absoluteString + " " + scope
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.week == week {
             return saved.mixes
         }
-        let mixes = await make(client: client)
+        let mixes = await make(client: client, library: library)
         if !mixes.isEmpty, let data = try? JSONEncoder().encode(Saved(week: week, mixes: mixes)) {
             try? data.write(to: file, options: .atomic)
         }
@@ -41,7 +43,7 @@ enum WeeklyMixes {
         return "\(parts.yearForWeekOfYear ?? 0)-W\(parts.weekOfYear ?? 0)"
     }
 
-    private static func make(client: SubsonicClient) async -> [Mix] {
+    private static func make(client: SubsonicClient, library: Set<String>?) async -> [Mix] {
         async let frequentList = client.albumList(.frequent, size: 60)
         async let recentList = client.albumList(.recent, size: 60)
         async let randomList = client.albumList(.random, size: 150)
@@ -62,7 +64,10 @@ enum WeeklyMixes {
         let recentIds = Set(recent.prefix(40).map(\.id))
         let forgotten = frequent.filter { !recentIds.contains($0.id) }
         let played = Set((frequent + recent).map(\.id))
-        let unplayed = random.filter { ($0.playCount ?? 0) == 0 && !played.contains($0.id) }
+        let unplayed = random.filter { album in
+            (album.playCount ?? 0) == 0 && !played.contains(album.id)
+                && (library.map { album.artistId.map($0.contains) ?? false } ?? true)
+        }
 
         async let weekly = songs(from: artistAlbums, client: client)
         async let rediscover = songs(from: Array(forgotten.shuffled().prefix(14)), client: client)

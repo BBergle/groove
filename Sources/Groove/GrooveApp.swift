@@ -5,6 +5,7 @@ struct GrooveApp: App {
     @State private var account = Account()
     @State private var playback = Playback()
     @State private var actions = LibraryActions()
+    @State private var library = MyLibrary()
 
     var body: some Scene {
         WindowGroup {
@@ -20,10 +21,12 @@ struct GrooveApp: App {
             .environment(account)
             .environment(playback)
             .environment(actions)
+            .environment(library)
             .task { await account.restore() }
-            .onChange(of: account.client == nil) { _, signedOut in
+            .onChange(of: account.client == nil, initial: true) { _, signedOut in
                 playback.client = account.client
                 actions.client = account.client
+                library.server = account.client?.baseURL.absoluteString
                 if signedOut { playback.stop() }
             }
         }
