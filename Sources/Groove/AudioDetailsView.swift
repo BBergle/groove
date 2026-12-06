@@ -24,7 +24,10 @@ struct AudioDetailsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     let warnings = warnings(audio)
-                    if warnings.isEmpty { status("Bit-perfect to your receiver", icon: "checkmark.seal.fill", color: .green) }
+                    let converted = conversion(audio)
+                    if warnings.isEmpty && converted == nil { status("Bit-perfect to your receiver", icon: "checkmark.seal.fill", color: .green) }
+                    // A rate change is normal (the output runs at another rate) and done at mastering quality: said plainly.
+                    if let converted { status(converted, icon: "arrow.left.arrow.right", color: .secondary) }
                     ForEach(warnings, id: \.self) { status($0, icon: "exclamationmark.triangle.fill", color: .yellow) }
                 }
 
@@ -68,10 +71,12 @@ struct AudioDetailsView: View {
         if audio.sourceChannels > output.channels && output.channels > 0 {
             out.append("Folded down from \(audio.sourceChannels) to \(output.channels) channels.")
         }
-        if audio.sourceRate > 0 && output.sampleRate > 0 && abs(audio.sourceRate - output.sampleRate) > 1 {
-            out.append("Converted from \(hz(audio.sourceRate)) to \(hz(output.sampleRate)).")
-        }
         return out
+    }
+
+    private func conversion(_ audio: AudioDetails) -> String? {
+        guard audio.sourceRate > 0 && output.sampleRate > 0 && abs(audio.sourceRate - output.sampleRate) > 1 else { return nil }
+        return "Converted from \(hz(audio.sourceRate)) to \(hz(output.sampleRate))"
     }
 
     /// The port's name, with its kind when that says something more ("HDMI", not "Speaker (Speaker)").
