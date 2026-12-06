@@ -4,12 +4,13 @@ import SwiftUI
 /// focus down the list switches sections, the way tvOS sidebars do.
 struct LibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case liked = "Liked Songs", likedAlbums = "Liked Albums", albums = "Albums", artists = "Artists", playlists = "Playlists"
+        case liked = "Liked Songs", likedAlbums = "Liked Albums", songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
         var id: Self { self }
         var icon: String {
             switch self {
             case .liked: "heart"
             case .likedAlbums: "heart.square"
+            case .songs: "music.note"
             case .albums: "square.stack"
             case .artists: "music.mic"
             case .playlists: "music.note.list"
@@ -38,6 +39,7 @@ struct LibraryView: View {
                 switch section {
                 case .liked: LikedView()
                 case .likedAlbums: LikedAlbumsGrid()
+                case .songs: SongsList()
                 case .albums: AlbumsGrid()
                 case .artists: ArtistsGrid()
                 case .playlists: PlaylistsGrid()
@@ -85,6 +87,61 @@ struct AlbumsGrid: View {
                 let more = try await client.albumList(.alphabetical, size: page, offset: offset)
                 offset += more.count
                 albums += more.filter { new in library.includes(new) && !albums.contains { $0.id == new.id } }
+                done = more.count < page
+            } catch {
+                self.error = error.localizedDescription
+                return
+            }
+        }
+    }
+}
+
+/// Every song in your library, a page of the server at a time as the list scrolls. Shuffle mixes
+/// the whole library, not just the songs loaded so far.
+struct SongsList: View {
+    @Environment(Account.self) private var account
+    @Environment(Playback.self) private var playback
+    @Environment(MyLibrary.self) private var library
+    @State private var songs: [Song] = []
+    @State private var offset = 0
+    @State private var done = false
+    @State private var loading = false
+    @State private var error: String?
+    private let page = 200
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) {
+            HStack(spacing: 24) {
+                // ponytail: Play queues the songs loaded so far (a page or more), not the whole library.
+                Button { playback.setQueue(songs) } label: { Label("Play", systemImage: "play.fill") }
+                    .mainButton(.orange)
+                    .disabled(songs.isEmpty)
+                Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { Label("Shuffle", systemImage: "shuffle") }
+            }
+            .buttonStyle(.glass)
+            TrackList(songs: songs)
+            if !done {
+                ProgressView().frame(maxWidth: .infinity).onAppear { Task { await loadMore() } }  // reached the end: next page
+            }
+            if let error { Text(error).foregroundStyle(.secondary) }
+        }
+        .task(id: library.hiddenArtistIds) {
+            songs = []; offset = 0; done = false
+            await loadMore()
+        }
+    }
+
+    /// Loads pages until one adds something, so a page of hidden artists doesn't stall the list.
+    private func loadMore() async {
+        guard !loading, let client = account.client else { return }
+        loading = true
+        defer { loading = false }
+        let before = songs.count
+        while !done && songs.count == before {
+            do {
+                let more = try await client.songs(offset: offset, count: page)
+                offset += more.count
+                songs += more.filter { $0.isStarred || library.includes($0.artistId) }
                 done = more.count < page
             } catch {
                 self.error = error.localizedDescription

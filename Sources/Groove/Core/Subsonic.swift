@@ -67,6 +67,13 @@ struct SubsonicClient: Sendable {
                       key: "searchResult3") ?? SearchResult()
     }
 
+    /// Every song, a page at a time: an empty search3 query lists the whole library (OpenSubsonic; Navidrome does).
+    func songs(offset: Int, count: Int) async throws -> [Song] {
+        let found: SearchResult? = try await find("search3", [("query", ""), ("artistCount", "0"), ("albumCount", "0"),
+                                                              ("songCount", "\(count)"), ("songOffset", "\(offset)")], key: "searchResult3")
+        return found?.song ?? []
+    }
+
     /// Songs like this one (the server asks Last.fm or its own data; empty when it has none).
     func similarSongs(_ songId: String, count: Int = 50) async throws -> [Song] {
         let list: Wrapped<Song> = try await get("getSimilarSongs2", [("id", songId), ("count", "\(count)")], key: "similarSongs2", items: "song")
