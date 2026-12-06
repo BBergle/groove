@@ -10,31 +10,40 @@ struct AudioDetailsView: View {
         let audio = playback.audio
         let song = playback.current
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Audio Details").font(.title3.bold())
-                let warnings = warnings(audio)
-                if warnings.isEmpty {
-                    pill("Bit-perfect", icon: "checkmark.seal.fill", color: .green)
+            VStack(alignment: .leading, spacing: 36) {
+                // What the music is, big, the way Apple Music heads its lossless sheet.
+                VStack(spacing: 8) {
+                    let badges = song.map { qualityBadges([$0]) } ?? []
+                    Label(badges.isEmpty ? codec(audio, song) : badges.joined(separator: " · "), systemImage: "waveform")
+                        .font(.title3.bold())
+                    Text([song?.bitDepth.map { "\($0)-bit" }, hz(audio.sourceRate)].compactMap { $0 }.joined(separator: " / ")
+                         + " " + codec(audio, song))
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                ForEach(warnings, id: \.self) { pill($0, icon: "exclamationmark.triangle.fill", color: .yellow) }
-                card("File", icon: "doc",
-                     headline: [codec(audio, song), hz(audio.sourceRate), song?.bitDepth.map { "\($0)-bit" }].compactMap { $0 }.joined(separator: " · "),
-                     detail: "\(audio.sourceChannels) ch · \(audio.sourceLayout)")
-                arrow
-                card("Groove", icon: "waveform",
-                     headline: "\(hz(audio.playerRate)) · \(audio.playerChannels) ch",
-                     detail: [audio.converting ? "Converted, mastering quality" : "No conversion",
-                              audio.mixChannels > 0 && audio.mixChannels != audio.playerChannels ? "mixed to \(audio.mixChannels) ch" : nil].compactMap { $0 }.joined(separator: " · "))
-                arrow
-                card("Apple TV → " + port, icon: "appletv",
-                     headline: "\(hz(output.sampleRate)) · \(output.channels) of \(output.maximumChannels) ch",
-                     detail: [output.channelLabels.isEmpty ? nil : output.channelLabels.joined(separator: " "),
-                              output.renderingMode == "Not applicable" ? nil : output.renderingMode,
-                              output.spatialAudio ? "Spatial Audio" : nil,
-                              "\(output.latencyMs) ms",
-                              abs(output.preferredSampleRate - output.sampleRate) > 1 ? "asked for \(hz(output.preferredSampleRate))" : nil]
-                        .compactMap { $0 }.joined(separator: " · "))
+                .frame(maxWidth: .infinity)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    let warnings = warnings(audio)
+                    if warnings.isEmpty { status("Bit-perfect to your receiver", icon: "checkmark.seal.fill", color: .green) }
+                    ForEach(warnings, id: \.self) { status($0, icon: "exclamationmark.triangle.fill", color: .yellow) }
+                }
+
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 30, verticalSpacing: 14) {
+                    row("File", [codec(audio, song), hz(audio.sourceRate), song?.bitDepth.map { "\($0)-bit" }, audio.sourceLayout])
+                    row("Groove", [hz(audio.playerRate), "\(audio.playerChannels) ch",
+                                   audio.converting ? "converted, mastering quality" : "no conversion",
+                                   audio.mixChannels > 0 && audio.mixChannels != audio.playerChannels ? "mixed to \(audio.mixChannels) ch" : nil])
+                    row("Output", [port, hz(output.sampleRate), "\(output.channels) of \(output.maximumChannels) ch"],
+                        more: [output.channelLabels.isEmpty ? nil : output.channelLabels.joined(separator: " "),
+                               output.renderingMode == "Not applicable" ? nil : output.renderingMode,
+                               output.spatialAudio ? "Spatial Audio" : nil,
+                               "\(output.latencyMs) ms",
+                               abs(output.preferredSampleRate - output.sampleRate) > 1 ? "asked for \(hz(output.preferredSampleRate))" : nil])
+                }
+                .font(.callout)
             }
+            .fixedSize(horizontal: true, vertical: false)  // one column as wide as its longest line,
+            .frame(maxWidth: .infinity)                     // centered in the panel under the header
             .focusable()  // so a long panel (many speakers) can still scroll
         }
         .task {
@@ -64,27 +73,20 @@ struct AudioDetailsView: View {
         output.portName == output.portType ? output.portName : "\(output.portName) (\(output.portType))"
     }
 
-    private func pill(_ text: String, icon: String, color: Color) -> some View {
-        Label { Text(text) } icon: { Image(systemName: icon).foregroundStyle(color) }
-            .font(.caption.bold())
-            .padding(.horizontal, 18).padding(.vertical, 8)
-            .glassEffect(.regular.tint(.black.opacity(0.3)), in: .capsule)
+    private func status(_ text: String, icon: String, color: Color) -> some View {
+        Label { Text(text) } icon: { Image(systemName: icon).foregroundStyle(color) }.font(.callout)
     }
 
-    /// One stop on the way from the file to the receiver.
-    private func card(_ title: String, icon: String, headline: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title.uppercased(), systemImage: icon).font(.caption2.bold()).foregroundStyle(.secondary)
-            Text(headline).font(.callout.bold())
-            Text(detail).font(.caption).foregroundStyle(.secondary)
+    /// A stop on the way to the receiver: its name, then what it does, a second line if needed.
+    private func row(_ title: String, _ parts: [String?], more: [String?] = []) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(.secondary).font(.caption)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(parts.compactMap { $0 }.joined(separator: " · "))
+                let extra = more.compactMap { $0 }
+                if !extra.isEmpty { Text(extra.joined(separator: " · ")).foregroundStyle(.secondary) }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 28).padding(.vertical, 20)
-        .glassEffect(.regular.tint(.black.opacity(0.3)), in: .rect(cornerRadius: 24))
-    }
-
-    private var arrow: some View {
-        Image(systemName: "arrow.down").font(.caption.bold()).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 
     /// "FLAC", or "ALAC (m4a)" when the container says more than the codec.
