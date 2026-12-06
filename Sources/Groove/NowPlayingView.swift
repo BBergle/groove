@@ -17,6 +17,10 @@ struct NowPlayingView: View {
     @State private var lastActivity = Date()
     @FocusState private var timelineFocused: Bool
     @FocusState private var heartFocused: Bool
+    /// The Up Next and Audio buttons: Menu closes their panel and puts focus back on the button.
+    @FocusState private var panelButton: Panel?
+    /// What showed before Up Next or Audio was opened (the lyrics, or nothing), to go back to.
+    @State private var panelBefore = Panel.none
     @State private var queuesSeen = 0
     /// Focus is in the plain lyrics, or a song in Up Next is being moved: the controls stay up
     /// meanwhile.
@@ -74,7 +78,18 @@ struct NowPlayingView: View {
         // No screen saver while music plays on this screen; elsewhere tvOS decides as usual.
         .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .onExitCommand { if idle { wake() } else { dismiss() } }  // Menu wakes first, then goes back
+        // Menu wakes first; then closes Up Next or Audio if one is open; then leaves Now Playing.
+        .onExitCommand {
+            if idle {
+                wake()
+            } else if panel == .upNext || panel == .audio {
+                let closing = panel
+                withAnimation(.smooth) { panel = panelBefore }
+                panelButton = closing
+            } else {
+                dismiss()
+            }
+        }
         // Paused, no sound goes out, so tvOS hands the play/pause button to the screen instead of
         // the remote commands (invariant #3). A full-screen cover isn't under RootView's handler.
         .onPlayPauseCommand { playback.toggle() }
@@ -192,8 +207,10 @@ struct NowPlayingView: View {
                     .focused($heartFocused)
                     .accessibilityLabel(actions.isStarred(song) ? "Unlike" : "Like")
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet", on: panel == .upNext) }
+                    .focused($panelButton, equals: .upNext)
                     .accessibilityLabel("Up Next")
                 Button { act { toggle(.audio) } } label: { icon("waveform", on: panel == .audio) }
+                    .focused($panelButton, equals: .audio)
                     .accessibilityLabel("Audio Details")
             }
             .buttonStyle(IconButtonStyle())
@@ -280,7 +297,10 @@ struct NowPlayingView: View {
         }
     }
 
-    private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
+    private func toggle(_ choice: Panel) {
+        if panel == .lyrics || panel == .none { panelBefore = panel }
+        withAnimation(.smooth) { panel = panel == choice ? .none : choice }
+    }
 }
 
 /// Now Playing's icon buttons, as Apple Music draws them: a plain symbol, and a glass circle that

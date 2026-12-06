@@ -132,7 +132,8 @@ the owner's working preferences. Read it too if it exists.
      where Menu leaves Groove.
    - Pausing shows the controls; playing again restarts the idle wait without showing them.
    - The buttons go through `act { }` so a click while hidden only wakes. Menu wakes first, then
-     closes Now Playing.
+     closes Up Next or Audio if one is open (focus goes back to its button, and the lyrics come
+     back if they were showing), then closes Now Playing.
 7. **Never morph text through a width change.** Keep the column width fixed while things grow,
    and cross-fade text with `.id(...)` plus an asymmetric transition (out fast, in late).
 8. **Tiles with custom art move their caption down when focused.** tvOS only does that for its
