@@ -5,6 +5,7 @@ struct SearchView: View {
     @Environment(Playback.self) private var playback
     @State private var query = ""
     @State private var result: SearchResult?
+    @State private var error: String?
     /// Newest first. A search is kept once something in its results is opened or played, so
     /// half-typed words never land here.
     @AppStorage("recentSearches") private var recentStore = ""
@@ -22,6 +23,8 @@ struct SearchView: View {
                     // Last, so focus coming down from the keyboard lands on a search, not on this.
                     Button("Clear Recent Searches") { recentStore = "" }.buttonStyle(.glass).padding(.top, 20)
                 }
+            } else if let error {
+                Text(error).foregroundStyle(.secondary)
             } else if let result {
                 LazyVStack(alignment: .leading, spacing: 60) {
                     if !result.artist.isEmpty {
@@ -41,13 +44,19 @@ struct SearchView: View {
         }
         .searchable(text: $query)
         .task(id: query) {
-            guard !query.isEmpty, let client = account.client else { result = nil; return }
+            guard !query.isEmpty, let client = account.client else { result = nil; error = nil; return }
             try? await Task.sleep(for: .milliseconds(300))  // wait for typing to pause
             guard !Task.isCancelled else { return }
-            // Ask for plenty of artists: the one you mean can come after dozens of "X & Y" credits.
-            guard var found = try? await client.search(query, artists: 50) else { return }
-            found.artist = SearchResult.rankedArtists(found.artist, for: query)
-            result = found
+            do {
+                // Ask for plenty of artists: the one you mean can come after dozens of "X & Y" credits.
+                var found = try await client.search(query, artists: 50)
+                found.artist = SearchResult.rankedArtists(found.artist, for: query)
+                result = found
+                error = nil
+            } catch {
+                // Say so, rather than leave the last search's results under the new words.
+                if !Task.isCancelled { result = nil; self.error = error.localizedDescription }
+            }
         }
         // Opening a result (the page goes away under it) or playing one keeps the search.
         .onDisappear(perform: remember)
