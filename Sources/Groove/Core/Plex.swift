@@ -158,8 +158,9 @@ struct PlexClient: MusicServer {
     func lyrics(for song: Song, profile: ServerProfile?) async throws -> Lyrics? {
         let full: PlexLyricsSource = try await one("/library/metadata/\(song.id)")
         guard let key = full.lyricsKey else { return nil }
-        let text = String(decoding: try await fetch(request(key)), as: UTF8.self)
-        return parseLRC(text)
+        let data = try await fetch(request(key))
+        if let timed = try? JSONDecoder().decode(PlexLyrics.self, from: data) { return timed.lyrics }
+        return parseLRC(String(decoding: data, as: UTF8.self))  // a plain LRC or text file
     }
 
     // MARK: Requests
@@ -445,6 +446,24 @@ private struct PlexStream: Decodable {
     var bitDepth: Int?
     var channels: Int?
     var key: String?
+}
+
+/// Plex's lyrics, as JSON: lines with their start (ms), each line's words in spans. A line with
+/// no spans is a pause.
+private struct PlexLyrics: Decodable {
+    var lyrics: Lyrics?
+    init(from decoder: Decoder) throws {
+        struct Span: Decodable { var text: String? }
+        struct Line: Decodable { var startOffset: Int?; var Span: [Span]? }
+        struct Set: Decodable { var timed: Bool?; var Line: [Line]? }
+        let root = try decoder.container(keyedBy: AnyKey.self).nestedContainer(keyedBy: AnyKey.self, forKey: "MediaContainer")
+        guard let set = (try root.decode([Set].self, forKey: "Lyrics")).first else { return }
+        let timed = set.timed ?? false
+        let lines = (set.Line ?? []).map { line in
+            LyricLine(startMs: timed ? line.startOffset : nil, text: (line.Span ?? []).compactMap(\.text).joined(separator: " "))
+        }
+        lyrics = lines.isEmpty ? nil : Lyrics(synced: timed, lines: lines)
+    }
 }
 
 private struct PlexLyricsSource: PlexItem {

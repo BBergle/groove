@@ -186,11 +186,15 @@ struct MergedServer: MusicServer {
         return member.client.coverURL(raw, size: size)
     }
 
+    /// From the first copy that has them: one server may have lyrics where another has none.
     func lyrics(for song: Song, profile: ServerProfile?) async throws -> Lyrics? {
-        let (member, raw) = try route(song.id)
-        var own = song
-        own.id = raw
-        return try await member.client.lyrics(for: own, profile: member.profile)
+        for copy in song.id.split(separator: "|") {
+            guard let (member, raw) = locate(String(copy)) else { continue }
+            var own = song
+            own.id = raw
+            if let found = try? await member.client.lyrics(for: own, profile: member.profile), !found.isEmpty { return found }
+        }
+        return nil
     }
 
     // MARK: Ids
