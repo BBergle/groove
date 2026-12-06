@@ -25,12 +25,13 @@ the owner's working preferences. Read it too if it exists.
 | `Core/Models.swift` | Song, Album, Artist, Playlist, SearchResult; lenient decoding; drops `isExternal` items |
 | `Core/AudioEngine.swift`, `AudioSession.swift`, `TrackLoader.swift` | AVAudioEngine player: gapless, crossfade on 2 decks, mastering SRC, 5.1 |
 | `Playback.swift` | Queue, transport, now-playing info, `MPRemoteCommandCenter`, scrobbling |
-| `Core/MyLibrary.swift` | "Your library": the whole server minus the artists you hid, and your pins; per server, in UserDefaults + iCloud KVS |
+| `Core/MyLibrary.swift` | "Your library": everything on your servers minus the artists you hid (every copy of them), and your pins; keyed by the library's first server, in UserDefaults + iCloud KVS |
 | `Pins.swift` | `Pin` (song, album, artist, playlist), the Pin/Unpin menu item, the Pinned tiles on Home |
 | `Core/WeeklyMixes.swift` | Made for You mixes built on the device, saved per ISO week + server + scope |
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
-| `RootView.swift` | Tabs, Settings, tab-reselect (pop to top), the Now Playing cover and button |
+| `RootView.swift` | Tabs, tab-reselect (pop to top), the Now Playing cover and button; opens an album/artist from Now Playing; draws Search once at launch (under black) so its first visit is instant |
+| `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library, Playback; every choice opens a page of options |
 | `NowPlayingView.swift` | Now Playing: idle mode, the remote watcher, the lava-lamp `Background` |
 | `NowPlayingButton.swift` | The Now Playing circle left of the tab bar (cover + bars; widens on focus); follows the system tab bar's frame each frame. Now Playing itself is a full-screen cover. |
 | `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift |
@@ -123,9 +124,9 @@ the owner's working preferences. Read it too if it exists.
    and cross-fade text with `.id(...)` plus an asymmetric transition (out fast, in late).
 8. **Tiles with custom art move their caption down when focused.** tvOS only does that for its
    own images. Shelves leave room above for a lifted tile.
-9. **Your library is the whole server minus the artists hidden in `MyLibrary`** (Remove from
-   Library). A liked album or song stays in either way. Library, New Releases, Recently Added,
-   Deep Cuts and Shuffle Library keep to it; Search always covers the whole server. The rule is
+9. **Your library is everything on your shown servers minus the artists hidden in `MyLibrary`**
+   (Remove from Library). A liked album or song stays in either way. Library, New Releases,
+   Recently Added, Deep Cuts and Shuffle Library keep to it; Search always covers everything. The rule is
    the same on every kind of server. Later, Lidarr requests will tag the requester so other
    people's requests stay out (only when Lidarr is set up; nothing may need it).
 10. **No backend beyond the music server.** Per-user data lives on the device and in iCloud
