@@ -8,6 +8,9 @@ enum CoverPalette {
 
     /// How many colors the background uses.
     nonisolated static let count = 6
+    /// How a background takes on a new cover's colors: slowly, so a new song's colors seep in
+    /// rather than switch. (The owner asked for slower than the first 1.2 s.)
+    static let fade = Animation.easeInOut(duration: 3.5)
     static let quiet: [Color] = [0.16, 0.1, 0.22, 0.05, 0.13, 0.19].map { Color(white: $0) }
 
     static func colors(_ coverId: String, client: any MusicServer) async -> [Color] {

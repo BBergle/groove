@@ -49,7 +49,7 @@ struct AlbumView: View {
             }
             guard let cover = album?.coverArt else { return }
             let found = await CoverPalette.colors(cover, client: client)
-            withAnimation(.easeInOut(duration: 1.2)) { colors = found }
+            withAnimation(CoverPalette.fade) { colors = found }
         }
     }
 
@@ -112,10 +112,12 @@ struct AlbumView: View {
     }
 
     /// 43 min, or 1 hr 12 min.
-    private func length(_ seconds: Int) -> String {
-        let minutes = (seconds + 30) / 60
-        return minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
-    }
+}
+
+/// 43 min, or 1 hr 12 min: how long an album or a queue runs.
+func length(_ seconds: Int) -> String {
+    let minutes = (seconds + 30) / 60
+    return minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
 }
 
 /// A link that reads as text, the way Apple Music shows an album's artist: secondary until

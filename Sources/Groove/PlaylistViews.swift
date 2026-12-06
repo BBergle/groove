@@ -120,7 +120,7 @@ struct PlaylistView: View {
             do { playlist = try await client.playlist(playlistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             guard colors == CoverPalette.quiet, let cover = playlist?.coverArt else { return }
             let found = await CoverPalette.colors(cover, client: client)
-            withAnimation(.easeInOut(duration: 1.2)) { colors = found }
+            withAnimation(CoverPalette.fade) { colors = found }
         }
     }
 

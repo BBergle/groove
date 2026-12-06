@@ -102,7 +102,7 @@ struct NowPlayingView: View {
             let song = playback.current
             if let cover = song?.coverArt, let client = account.client {
                 let found = await CoverPalette.colors(cover, client: client)
-                withAnimation(.easeInOut(duration: 1.2)) { colors = found }
+                withAnimation(CoverPalette.fade) { colors = found }
             }
             await lyrics.load(song, client: account.client, profile: account.profile)
         }
