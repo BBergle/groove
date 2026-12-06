@@ -4,7 +4,8 @@ import SwiftUI
 /// left or right goes to the previous or next song, holding left or right jumps 10 seconds at a
 /// time until let go, and sliding a thumb across the clickpad moves the marker, which the song
 /// jumps to when the thumb lifts. Steps count from where the marker is, not from the playing
-/// position, which lags a moment behind each jump.
+/// position, which lags a moment behind each jump. A click in the middle calls `select`. (It is a
+/// button for that: tvOS gives the center click only to buttons.)
 struct Timeline: View {
     @Environment(Playback.self) private var playback
     /// Owned by Now Playing, which focuses the bar when a new queue starts.
@@ -15,34 +16,42 @@ struct Timeline: View {
     @State private var target: Double?
     @State private var settling: Task<Void, Never>?
     private var shown: Double { target ?? playback.elapsed }
+    let select: () -> Void
 
     var body: some View {
         let fraction = playback.duration > 0 ? min(1, shown / playback.duration) : 0
-        VStack(spacing: 14) {
-            GeometryReader { bar in
-                Capsule().fill(.white.opacity(focused ? 0.35 : 0.2))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(.white).frame(width: bar.size.width * fraction)
-                    }
+        Button(action: select) {
+            VStack(spacing: 14) {
+                GeometryReader { bar in
+                    Capsule().fill(.white.opacity(focused ? 0.35 : 0.2))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.white).frame(width: bar.size.width * fraction)
+                        }
+                }
+                .frame(height: focused ? 16 : 6)
+                .frame(height: 16)
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 10, y: 6)
+                HStack {
+                    Text(clock(Int(shown)))
+                    Spacer()
+                    Text("-" + clock(max(0, Int(playback.duration - shown))))
+                }
+                .font(.caption).monospacedDigit()
+                .foregroundStyle(focused ? .primary : .secondary)
             }
-            .frame(height: focused ? 16 : 6)
-            .frame(height: 16)
-            .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 10, y: 6)
-            HStack {
-                Text(clock(Int(shown)))
-                Spacer()
-                Text("-" + clock(max(0, Int(playback.duration - shown))))
-            }
-            .font(.caption).monospacedDigit()
-            .foregroundStyle(focused ? .primary : .secondary)
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 8)
-        .focusable()
+        .buttonStyle(Plain())
         .focused(focus)
         .focusEffectDisabled()
         .background { RemoteArrows(active: focused, click: click, hold: hold,
                                                  slide: { move(by: $0 * 10, seeking: false) }, slid: commit) }
         .animation(.easeOut(duration: 0.15), value: focused)
+    }
+
+    /// No platter or lift: the bar shows focus by thickening.
+    private struct Plain: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
     }
 
     private func move(by seconds: Double, seeking: Bool) {

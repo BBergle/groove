@@ -126,7 +126,7 @@ struct NowPlayingView: View {
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
-            Timeline(focus: $timelineFocused)
+            Timeline(focus: $timelineFocused) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 Spacer()
                 Button { act { actions.toggleStar(song) } } label: { Image(systemName: actions.isStarred(song) ? "heart.fill" : "heart") }
