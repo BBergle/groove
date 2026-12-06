@@ -32,6 +32,7 @@ the owner's working preferences. Read it too if it exists.
 | `HomeView.swift`, `MixViews.swift`, `LibraryView.swift`, `AlbumView.swift`, `ArtistView.swift`, `PlaylistViews.swift`, `SearchView.swift`, `TrackList.swift` | Pages |
 | `AlbumCard.swift` | `Tile`, `Shelf`, `Layout`, `Route`; `RowButtonStyle.swift` is the list row platter |
 | `DebugHooks.swift` | `GROOVE_TEST_*` launch variables, debug builds only |
+| `scripts/icon.swift` | Draws the app icon (a beamed triplet, white on orange) and writes `Assets.xcassets`: layered icons + Top Shelf. Our own drawing: SF Symbols may not be used in app icons. Rerun after changing it. |
 
 ## Build, test, look
 

@@ -30,6 +30,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bbergle.groove
         TARGETED_DEVICE_FAMILY: "3"
+        # Drawn by scripts/icon.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         CODE_SIGN_ENTITLEMENTS: Sources/Groove/Groove.entitlements
   GrooveTests:
     type: bundle.unit-test
