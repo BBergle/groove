@@ -10,6 +10,8 @@ struct AlbumView: View {
     @State private var error: String?
     @State private var colors = CoverPalette.quiet
     @FocusState private var header: HeaderItem?
+    @Environment(\.openedFromNowPlaying) private var fromNowPlaying
+    @State private var landed = false
     private enum HeaderItem { case artist, play, shuffle, like, more }
 
     var body: some View {
@@ -38,6 +40,13 @@ struct AlbumView: View {
         .task {
             guard album == nil, let client = account.client else { return }
             do { album = try await client.album(albumId) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            if album != nil, fromNowPlaying, !landed {
+                landed = true
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))  // the header is drawn, the cover gone
+                    header = .play
+                }
+            }
             guard let cover = album?.coverArt else { return }
             let found = await CoverPalette.colors(cover, client: client)
             withAnimation(.easeInOut(duration: 1.2)) { colors = found }

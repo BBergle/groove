@@ -8,6 +8,8 @@ struct ArtistView: View {
     /// Every album's songs, read once the page is up, so Play and Shuffle start at once.
     @State private var songs: [String: [Song]] = [:]
     @FocusState private var playFocused: Bool
+    @Environment(\.openedFromNowPlaying) private var fromNowPlaying
+    @State private var landed = false
     @State private var error: String?
     @State private var kind = AlbumKind.all
     @AppStorage("artistAlbumSort") private var sort = AlbumSort.newest
@@ -82,7 +84,13 @@ struct ArtistView: View {
                 }
                 return all
             }
-            if !Task.isCancelled { songs = all }
+            guard !Task.isCancelled else { return }
+            songs = all
+            if fromNowPlaying, !landed {  // Play is on now that the songs are here
+                landed = true
+                try? await Task.sleep(for: .milliseconds(300))
+                playFocused = true
+            }
         }
     }
 }

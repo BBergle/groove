@@ -118,10 +118,16 @@ the owner's working preferences. Read it too if it exists.
    - Gate them with `gestureRecognizerShouldBegin` so focus moves normally elsewhere.
 6. **Now Playing idle:**
    - Now Playing is a full-screen cover (no tab bar). After 6 s of no presses while playing, the
-     buttons fade, then the cover grows. Focus moves to the timeline once they have faded.
-   - Waking, the content settles before the buttons return.
+     buttons fade, then the cover grows.
+   - Hidden, nothing may depend on focus: tvOS won't focus a faded view, and asked to, puts focus
+     on the nearest thing still showing. So the timeline's left/right recognizers stay on while
+     hidden, and the title and artist links are disabled (or one lights up on the resting screen).
+   - Waking, the content settles before the buttons return, with the timeline focused.
    - Up, down and select only wake. Left and right act at once: a click skips and leaves the
      screen as it is (hidden stays hidden); holding to scrub shows the controls.
+   - The title and artist open their page with Now Playing closed; Menu on that page comes back
+     to Now Playing. The page takes focus itself: out of the cover, focus goes to the tab bar,
+     where Menu leaves Groove.
    - Pausing shows the controls; playing again restarts the idle wait without showing them.
    - The buttons go through `act { }` so a click while hidden only wakes. Menu wakes first, then
      closes Now Playing.

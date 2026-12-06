@@ -11,6 +11,10 @@ struct Timeline: View {
     /// Owned by Now Playing, which focuses the bar when a new queue starts.
     var focus: FocusState<Bool>.Binding
     private var focused: Bool { focus.wrappedValue }
+    /// Now Playing's controls are hidden: left and right still skip and scrub, wherever focus is.
+    /// (Focus can't be relied on then: asked to move to the faded bar, tvOS puts it on the
+    /// nearest thing still showing, the artist's name.)
+    var hidden = false
     @State private var scrubbing: Task<Void, Never>?
     /// Where the marker is while scrubbing, ahead of the playing position.
     @State private var target: Double?
@@ -50,7 +54,7 @@ struct Timeline: View {
         .accessibilityValue("\(clock(Int(shown))) of \(clock(Int(playback.duration)))")
         .focused(focus)
         .focusEffectDisabled()
-        .background { RemoteArrows(active: focused, click: click, hold: hold,
+        .background { RemoteArrows(active: focused || hidden, click: click, hold: hold,
                                                  slide: { move(by: $0 * 10) }, slid: commit) }
         .animation(.easeOut(duration: 0.15), value: focused)
     }

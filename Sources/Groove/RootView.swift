@@ -15,6 +15,12 @@ struct RootView: View {
     @State private var homePath: [Route] = []
     @State private var libraryPath: [Route] = []
     @State private var searchPath: [Route] = []
+    /// A page opened from Now Playing (its album or artist): the tab it is on, and how many pages
+    /// that tab had before. Menu on that page goes back to Now Playing.
+    @State private var cameFrom: (tab: TabChoice, depth: Int)?
+    /// Such a page is opening: the Now Playing button stands aside for a moment, or focus,
+    /// coming out of the cover, lands on it rather than in the page (and Menu then leaves Groove).
+    @State private var landing = false
 
     enum TabChoice: Hashable { case home, library, search, settings }
 
@@ -30,12 +36,14 @@ struct RootView: View {
         .overlay(alignment: .topLeading) {
             if playback.current != nil {
                 NowPlayingButton { nowPlaying = true }
+                    .disabled(landing)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .ignoresSafeArea()  // it places itself by the tab bar, in screen points
             }
         }
         .environment(\.returnsFromNowPlaying, returns)
         .environment(\.coveredByNowPlaying, nowPlaying)
+        .environment(\.openedFromNowPlaying, cameFrom != nil)
         // Drawn once under black at launch, then Home.
         .overlay { if !warmed { Color.black.ignoresSafeArea() } }
         .task {
@@ -45,6 +53,14 @@ struct RootView: View {
             warmed = true
         }
         .onChange(of: playback.queueStarts) { nowPlaying = true }
+        // Back from the page Now Playing opened: Now Playing again. Not after going elsewhere in
+        // between (another tab, the top of this one, Now Playing by another way).
+        .onChange(of: [homePath.count, libraryPath.count, searchPath.count]) {
+            guard let from = cameFrom, pages(of: from.tab) <= from.depth else { return }
+            nowPlaying = true
+        }
+        .onChange(of: tab) { if cameFrom?.tab != tab { cameFrom = nil } }
+        .onChange(of: nowPlaying) { if nowPlaying { cameFrom = nil } }
         .fullScreenCover(isPresented: $nowPlaying, onDismiss: { returns += 1 }) { NowPlayingView(open: show) }
         // The remote's play/pause works on every screen, as in Apple Music.
         .background { TabReselect { popToTop() } }
@@ -64,15 +80,31 @@ struct RootView: View {
     /// Settings), with Now Playing closed.
     private func show(_ route: Route) {
         nowPlaying = false
+        if tab == .settings { tab = .home }
+        cameFrom = (tab, pages(of: tab))
         switch tab {
-        case .home, .settings: tab = .home; homePath.append(route)
+        case .home, .settings: homePath.append(route)
         case .library: libraryPath.append(route)
         case .search: searchPath.append(route)
+        }
+        landing = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            landing = false
+        }
+    }
+
+    private func pages(of tab: TabChoice) -> Int {
+        switch tab {
+        case .home, .settings: homePath.count
+        case .library: libraryPath.count
+        case .search: searchPath.count
         }
     }
 
     /// A click on the tab already shown goes back to the top of its pages, as in Apple's apps.
     private func popToTop() {
+        cameFrom = nil
         switch tab {
         case .home: homePath = []
         case .library: libraryPath = []
@@ -104,6 +136,9 @@ struct SongBatch: Identifiable {
 extension EnvironmentValues {
     /// Goes up each time Menu on Now Playing goes back to where the song was picked.
     @Entry var returnsFromNowPlaying = 0
+    /// The page was opened from Now Playing. Focus coming out of the cover goes back to the tab
+    /// bar, where Menu leaves Groove, so the page takes focus itself once it has loaded.
+    @Entry var openedFromNowPlaying = false
     /// Now Playing is over the pages (their animated backgrounds rest).
     @Entry var coveredByNowPlaying = false
 }

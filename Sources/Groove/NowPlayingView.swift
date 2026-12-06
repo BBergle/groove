@@ -69,10 +69,6 @@ struct NowPlayingView: View {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, playback.isPlaying else { return }
             idle = true
-            // Once the controls have faded (0.25 s), focus moves to the timeline unseen, so left
-            // and right, hidden, skip and scrub. Moving it first showed the jump.
-            try? await Task.sleep(for: .milliseconds(350))
-            if !Task.isCancelled, idle { timelineFocused = true }
         }
         // Pausing (the listener's, not the engine's gap between songs) shows the controls. Sound
         // starting again (after a pause, a seek or the next song loading) starts the idle wait
@@ -139,12 +135,14 @@ struct NowPlayingView: View {
                         Text(song.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(TextLinkStyle(font: .title2.bold(), bright: true, anchor: compact ? .leading : .center))
-                    .disabled(song.albumId == nil)
+                    // Not while the controls are hidden: focus, leaving the faded buttons, would
+                    // land here and light the name up on the resting screen.
+                    .disabled(idle || song.albumId == nil)
                     Button { act { song.artistId.map { open(.artist($0)) } } } label: {
                         Text(song.displayArtist ?? song.artist ?? "").lineLimit(1)
                     }
                     .buttonStyle(TextLinkStyle(anchor: compact ? .leading : .center))
-                    .disabled(song.artistId == nil)
+                    .disabled(idle || song.artistId == nil)
                 }
                 .focusSection()
                 .multilineTextAlignment(compact ? .leading : .center)
@@ -164,7 +162,7 @@ struct NowPlayingView: View {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
             }
-            Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
+            Timeline(focus: $timelineFocused, hidden: idle, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 playMode
                 Button { act { toggle(.lyrics) } } label: { icon("quote.bubble", on: panel == .lyrics) }
@@ -228,7 +226,14 @@ struct NowPlayingView: View {
 
     private func wake() {
         lastActivity = Date()
+        guard idle else { return }
         idle = false
+        // The controls come back with the progress bar focused. Asked a moment later, once they
+        // are showing again: tvOS won't focus a faded view.
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            if !idle { timelineFocused = true }
+        }
     }
 
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
