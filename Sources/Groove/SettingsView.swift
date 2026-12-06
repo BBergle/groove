@@ -84,11 +84,151 @@ private struct ServerPage: View {
 
 private struct LibrarySettings: View {
     @Environment(MyLibrary.self) private var library
+    @Environment(Account.self) private var account
+    @Environment(LibraryActions.self) private var actions
+    @AppStorage(LibraryView.Section.startKey) private var start = LibraryView.Section.liked
+    @AppStorage(AlbumOrder.key) private var albums = AlbumOrder.title
+    @AppStorage(SongOrder.key) private var songs = SongOrder.title
+    @AppStorage(HomeRow.offKey) private var rowsOff = ""
+    @AppStorage("recentSearches") private var recentSearches = ""
+    @AppStorage(WeeklyMixes.roundKey) private var mixesRound = 0
+    @State private var refreshing = false
+    /// The actions done on this visit, to say so on their rows.
+    @State private var done: Set<String> = []
+    @State private var confirmReset = false
 
     var body: some View {
         SettingsPage("Library") {
-            SettingsGroup(footer: "Includes all music from your servers except artists you've removed from your library. Liked songs and albums always remain visible, and Search includes everything.") {
-                InfoRow(title: "Hidden Artists", value: "\(library.hiddenArtistIds.count)")
+            SettingsGroup(footer: "Your library includes all music from your servers except artists you've removed. Liked songs and albums always remain visible, and Search includes everything.") {
+                PageLink("Hidden Artists", value: library.hiddenArtistIds.isEmpty ? "None" : nil) { HiddenArtists() }
+                PageLink("Pinned Items", value: "\(library.pins.count)") { PinnedItems() }
+            }
+            SettingsGroup(footer: "How the Library tab opens and orders your music.") {
+                Choice("Library Opens On", selection: $start, options: LibraryView.Section.allCases.map { ($0, $0.rawValue) })
+                Choice("Sort Albums By", selection: $albums, options: AlbumOrder.allCases.map { ($0, $0.rawValue) })
+                Choice("Sort Songs By", selection: $songs, options: SongOrder.allCases.map { ($0, $0.rawValue) })
+            }
+            SettingsGroup(footer: "Choose which rows appear on Home.") {
+                PageLink("Home Rows", value: "\(HomeRow.allCases.count - HomeRow.off(rowsOff).count) of \(HomeRow.allCases.count)") { HomeRows() }
+            }
+            SettingsGroup(footer: "Refresh Library reads everything again from all connected servers, and retries a server that rejected its sign-in. Made for You otherwise updates every Monday.") {
+                ActionRow("Refresh Library", status: refreshing ? "Refreshing…" : done.contains("library") ? "Up to Date" : nil) {
+                    guard !refreshing else { return }
+                    refreshing = true
+                    Task {
+                        await account.refresh()
+                        actions.refresh()
+                        refreshing = false
+                        done.insert("library")
+                    }
+                }
+                ActionRow("Refresh Made for You", status: done.contains("mixes") ? "New Mixes on Home" : nil) {
+                    WeeklyMixes.forget()
+                    mixesRound += 1
+                    done.insert("mixes")
+                }
+                ActionRow("Clear Recently Searched", status: recentSearches.isEmpty ? "Empty" : nil) { recentSearches = "" }
+                Button { confirmReset = true } label: { Text("Reset Library").foregroundStyle(.red) }
+                    .buttonStyle(RowButtonStyle(selected: true))
+            }
+        }
+        .confirmationDialog("Reset your library?", isPresented: $confirmReset) {
+            Button("Reset Library", role: .destructive) {
+                library.showAllArtists()
+                library.removeAllPins()
+            }
+        } message: {
+            Text("Every hidden artist returns to your library and every pin is removed. Nothing on your servers changes.")
+        }
+    }
+}
+
+/// The artists removed from the library, each of which a click puts back.
+private struct HiddenArtists: View {
+    @Environment(Account.self) private var account
+    @Environment(MyLibrary.self) private var library
+    @State private var artists: [Artist]?
+    @State private var error: String?
+
+    var body: some View {
+        let hidden = artists?.filter { !library.includes($0.id) } ?? []
+        SettingsPage("Hidden Artists") {
+            SettingsGroup(footer: "Artists you removed from your library. Select one to show it in your library again.") {
+                if hidden.isEmpty {
+                    InfoRow(title: error ?? (artists == nil ? "Loading…" : "No hidden artists"), value: "")
+                }
+                ForEach(hidden) { artist in
+                    Button { library.toggle(artist.id) } label: {
+                        HStack(spacing: 20) {
+                            CoverImage(coverId: artist.coverArt, size: 60, round: true)
+                            Text(artist.name)
+                            Spacer()
+                            Text("Show in Library").opacity(0.6)
+                        }
+                    }
+                    .buttonStyle(RowButtonStyle(selected: true))
+                }
+            }
+            if !library.hiddenArtistIds.isEmpty {
+                SettingsGroup { ActionRow("Show All Artists") { library.showAllArtists() } }
+            }
+        }
+        .task {
+            do { artists = try await account.client?.artists() ?? [] } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// What is pinned to the top of Home; a click unpins.
+private struct PinnedItems: View {
+    @Environment(MyLibrary.self) private var library
+    @State private var confirmRemoveAll = false
+
+    var body: some View {
+        SettingsPage("Pinned Items") {
+            SettingsGroup(footer: "Pinned items appear at the top of Home. Select one to unpin it.") {
+                if library.pins.isEmpty { InfoRow(title: "Nothing is pinned", value: "") }
+                ForEach(library.pins) { pin in
+                    Button { library.togglePin(pin) } label: {
+                        HStack(spacing: 20) {
+                            CoverImage(coverId: pin.coverArt, size: 60, round: pin.kind == .artist)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(pin.title).lineLimit(1)
+                                if let subtitle = pin.subtitle { Text(subtitle).font(.callout).opacity(0.6).lineLimit(1) }
+                            }
+                            Spacer()
+                            Text("Unpin").opacity(0.6)
+                        }
+                    }
+                    .buttonStyle(RowButtonStyle(selected: true))
+                }
+            }
+            if !library.pins.isEmpty {
+                SettingsGroup {
+                    Button { confirmRemoveAll = true } label: { Text("Remove All Pins").foregroundStyle(.red) }
+                        .buttonStyle(RowButtonStyle(selected: true))
+                }
+            }
+        }
+        .confirmationDialog("Remove all pins?", isPresented: $confirmRemoveAll) {
+            Button("Remove All Pins", role: .destructive) { library.removeAllPins() }
+        }
+    }
+}
+
+/// Home's rows, each switched on or off with a click.
+private struct HomeRows: View {
+    @AppStorage(HomeRow.offKey) private var rowsOff = ""
+
+    var body: some View {
+        let off = HomeRow.off(rowsOff)
+        SettingsPage("Home Rows") {
+            SettingsGroup(footer: "A row also stays away while it has nothing to show.") {
+                ForEach(HomeRow.allCases, id: \.self) { row in
+                    ActionRow(row.rawValue, status: off.contains(row) ? "Off" : "On") {
+                        rowsOff = off.symmetricDifference([row]).map(\.rawValue).sorted().joined(separator: ",")
+                    }
+                }
             }
         }
     }
@@ -222,19 +362,43 @@ private struct PageLink<Destination: View>: View {
     }
 }
 
-/// A setting that can't be changed here: the same shape as a row, quieter, never focused.
+/// Something to read, not change. It takes focus like any row (as tvOS's own Settings does): a
+/// page with nothing to focus leaves focus on the tab bar, where Menu leaves Groove.
 private struct InfoRow: View {
     let title: String
     let value: String
 
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value).foregroundStyle(.secondary).lineLimit(1)
+        Button {} label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(value).opacity(0.6).lineLimit(1)
+            }
         }
-        .padding(.horizontal, 24).padding(.vertical, 20)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.06)))
+        .buttonStyle(RowButtonStyle(selected: true))
+    }
+}
+
+/// A row that does something at once; `status` says on the right what came of it.
+private struct ActionRow: View {
+    let title: String
+    var status: String?
+    let action: () -> Void
+
+    init(_ title: String, status: String? = nil, action: @escaping () -> Void) {
+        self.title = title; self.status = status; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if let status { Text(status).opacity(0.6) }
+            }
+        }
+        .buttonStyle(RowButtonStyle(selected: true))
     }
 }
 

@@ -192,6 +192,9 @@ extension SearchResult {
 enum AlbumListType: String, Sendable {
     case newest, recent, frequent, random, starred
     case alphabetical = "alphabeticalByName"
+    case byArtist = "alphabeticalByArtist"
+    /// Newest release first.
+    case byYear
 }
 
 /// What the server said about itself when signing in.

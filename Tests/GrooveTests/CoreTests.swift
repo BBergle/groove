@@ -124,4 +124,22 @@ final class BackgroundTests: XCTestCase {
         }
         XCTAssertGreaterThan(worst, 0.02)
     }
+
+    /// Settings → Library: Songs by artist go artist, album, then as the album plays.
+    func testSongsSortByArtistThenAlbumThenTrack() throws {
+        func song(_ id: String, _ artist: String, _ album: String, _ track: Int) throws -> Song {
+            try JSONDecoder().decode(Song.self, from: Data(#"{"id":"\#(id)","title":"T\#(id)","artist":"\#(artist)","album":"\#(album)","track":\#(track)}"#.utf8))
+        }
+        let songs = [try song("1", "Zed", "A", 1), try song("2", "Abba", "B", 2), try song("3", "Abba", "B", 1), try song("4", "Abba", "A", 9)]
+        XCTAssertEqual(SongOrder.artist.sorted(songs).map(\.id), ["4", "3", "2", "1"])
+        XCTAssertEqual(SongOrder.album.sorted(songs).map(\.id), ["1", "4", "3", "2"])
+        XCTAssertEqual(HomeRow.off("Pinned,Most Played,gone"), [.pinned, .frequent])
+    }
+
+    /// Plain lyrics are read a few lines at a time: a new piece at each blank line and after four lines.
+    func testPlainLyricsAreCutIntoPieces() {
+        let pieces = PlainLyricsView.pieces(["a", "b", "", "", "c", "d", "e", "f", "g", " "])
+        XCTAssertEqual(pieces, [.init(text: "a\nb", opensVerse: false), .init(text: "c\nd\ne\nf", opensVerse: true),
+                                .init(text: "g", opensVerse: false)])
+    }
 }

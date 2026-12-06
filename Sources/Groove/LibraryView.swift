@@ -6,6 +6,8 @@ struct LibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
         case liked = "Liked Songs", likedAlbums = "Liked Albums", songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
         var id: Self { self }
+        /// Which section the Library opens on (Settings → Library).
+        static let startKey = "library.start"
         var icon: String {
             switch self {
             case .liked: "heart"
@@ -18,7 +20,7 @@ struct LibraryView: View {
         }
     }
     @Environment(Account.self) private var account
-    @State private var section = Section.liked
+    @State private var section = Section(rawValue: UserDefaults.standard.string(forKey: Section.startKey) ?? "") ?? .liked
     @FocusState private var focused: Section?
 
     var body: some View {
@@ -85,9 +87,50 @@ struct LibraryView: View {
 struct LibraryScope: Hashable {
     var hidden: Set<String>
     var servers: Int
+    /// Anything else a list depends on: the order chosen in Settings, say.
+    var extra = ""
 }
 
-/// Every album in your library A to Z, a page of the server at a time as the grid scrolls.
+/// How Library → Albums is ordered (Settings → Library).
+enum AlbumOrder: String, CaseIterable {
+    case title = "Title", artist = "Artist", year = "Year", added = "Recently Added"
+    static let key = "library.albumOrder"
+
+    var list: AlbumListType {
+        switch self {
+        case .title: .alphabetical
+        case .artist: .byArtist
+        case .year: .byYear
+        case .added: .newest
+        }
+    }
+}
+
+/// How Library → Songs is ordered (Settings → Library).
+enum SongOrder: String, CaseIterable {
+    case title = "Title", artist = "Artist", album = "Album"
+    static let key = "library.songOrder"
+
+    func sorted(_ songs: [Song]) -> [Song] {
+        switch self {
+        case .title: songs.sorted(by: Song.byTitle)
+        case .artist: songs.sorted { Self.inOrder($0, $1, by: [$0.artist ?? "", $0.album ?? ""], [$1.artist ?? "", $1.album ?? ""]) }
+        case .album: songs.sorted { Self.inOrder($0, $1, by: [$0.album ?? ""], [$1.album ?? ""]) }
+        }
+    }
+
+    /// By these words in turn (as Apple's lists sort), then as the album plays: disc, track.
+    private static func inOrder(_ a: Song, _ b: Song, by left: [String], _ right: [String]) -> Bool {
+        for (one, other) in zip(left, right) {
+            let order = one.localizedStandardCompare(other)
+            if order != .orderedSame { return order == .orderedAscending }
+        }
+        return (a.discNumber ?? 1, a.track ?? 0, a.title) < (b.discNumber ?? 1, b.track ?? 0, b.title)
+    }
+}
+
+/// Every album in your library, in the order chosen in Settings (by title unless changed), a page
+/// of the server at a time as the grid scrolls.
 struct AlbumsGrid: View {
     @Environment(Account.self) private var account
     @Environment(MyLibrary.self) private var library
@@ -101,7 +144,8 @@ struct AlbumsGrid: View {
     @State private var readFor: LibraryScope?
     @State private var error: String?
     private let page = 60
-    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
+    @AppStorage(AlbumOrder.key) private var order = AlbumOrder.title
+    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision, extra: order.rawValue) }
 
     var body: some View {
         LazyVGrid(columns: Layout.grid(4), alignment: .leading, spacing: 60) {
@@ -140,7 +184,7 @@ struct AlbumsGrid: View {
         let before = albums.count
         while !done && albums.count == before {
             do {
-                let more = try await client.albumList(.alphabetical, size: page, offset: offset)
+                let more = try await client.albumList(order.list, size: page, offset: offset)
                 guard mine == round else { return }
                 error = nil
                 offset += more.count
@@ -154,7 +198,7 @@ struct AlbumsGrid: View {
     }
 }
 
-/// Every song in your library by title, A to Z. Shuffle mixes the whole library.
+/// Every song in your library, by title unless Settings says otherwise. Shuffle mixes the whole library.
 struct SongsList: View {
     @Environment(Account.self) private var account
     @Environment(Playback.self) private var playback
@@ -165,6 +209,7 @@ struct SongsList: View {
     /// The library the list was read for (hidden artists, servers); nil before the first read.
     @State private var readFor: LibraryScope?
     @State private var error: String?
+    @AppStorage(SongOrder.key) private var order = SongOrder.title
     private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
     private struct Wanted: Hashable { var scope: LibraryScope; var showing: Bool }
 
@@ -187,13 +232,14 @@ struct SongsList: View {
             guard showing, readFor != scope, let client = account.libraryClient else { return }
             do {
                 let all = try await client.allSongs()
-                songs = all.filter { $0.isStarred || library.includes($0.artistId) }
+                songs = order.sorted(all.filter { $0.isStarred || library.includes($0.artistId) })
                 readFor = scope
                 error = nil
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
+        .onChange(of: order) { songs = order.sorted(songs) }
     }
 }
 

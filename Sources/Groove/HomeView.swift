@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// Home's rows, each of which Settings → Library can switch off.
+enum HomeRow: String, CaseIterable {
+    case pinned = "Pinned", mixes = "Made for You", newReleases = "New Releases"
+    case recent = "Recently Played", added = "Recently Added", frequent = "Most Played"
+
+    /// The rows switched off, their names joined by commas (UserDefaults).
+    static let offKey = "home.rowsOff"
+    static func off(_ stored: String) -> Set<HomeRow> { Set(stored.split(separator: ",").compactMap { HomeRow(rawValue: String($0)) }) }
+}
+
 /// The home page, Apple Music style: mixes made for you each week, new releases from your artists,
 /// then what you played lately, what is new in the library and your most played.
 struct HomeView: View {
@@ -11,45 +21,44 @@ struct HomeView: View {
     @State private var loaded = false
     /// The library New Releases and the mixes were read for: they change with it, not with each visit.
     @State private var madeFor: LibraryScope?
+    @AppStorage(HomeRow.offKey) private var rowsOff = ""
+    @AppStorage(WeeklyMixes.roundKey) private var mixesRound = 0
 
-    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
+    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision, extra: "\(mixesRound)") }
 
     struct Row: Identifiable {
         let id: AlbumListType
-        let title: String
+        let row: HomeRow
         var albums: [Album]
     }
 
-    private static let plan: [(AlbumListType, String)] = [
-        (.recent, "Recently Played"),
-        (.newest, "Recently Added"),
-        (.frequent, "Most Played"),
-    ]
+    private static let plan: [(AlbumListType, HomeRow)] = [(.recent, .recent), (.newest, .added), (.frequent, .frequent)]
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                if !library.pins.isEmpty {
+                let off = HomeRow.off(rowsOff)
+                if !library.pins.isEmpty, !off.contains(.pinned) {
                     Shelf(title: "Pinned") { ForEach(library.pins) { PinCard(pin: $0) } }
                 }
-                if !mixes.isEmpty {
+                if !mixes.isEmpty, !off.contains(.mixes) {
                     Shelf(title: "Made for You", columns: 4) { ForEach(mixes) { MixCard(mix: $0) } }
                 }
                 let releases = newReleases.filter(library.includes)
-                if !releases.isEmpty {
+                if !releases.isEmpty, !off.contains(.newReleases) {
                     Shelf(title: "New Releases") { ForEach(releases) { AlbumCard(album: $0) } }
                 }
                 ForEach(shelves) { row in
                     // Recently Added is the library's; what you played is yours either way.
                     let albums = row.id == .newest ? row.albums.filter(library.includes) : row.albums
-                    if !albums.isEmpty { Shelf(title: row.title) { ForEach(albums) { AlbumCard(album: $0) } } }
+                    if !albums.isEmpty, !off.contains(row.row) { Shelf(title: row.row.rawValue) { ForEach(albums) { AlbumCard(album: $0) } } }
                 }
                 if loaded && shelves.isEmpty {
                     Text("Play something from your Library and it shows up here.").foregroundStyle(.secondary)
                 }
             }
         }
-        .task(id: account.client?.key) { await load() }
+        .task(id: account.revision) { await load() }  // each visit, and when the servers are asked again
         .task(id: scope) {
             guard madeFor != scope, let client = account.client else { return }
             let year = Calendar.current.component(.year, from: .now)
@@ -70,8 +79,8 @@ struct HomeView: View {
             }
             var results: [Int: [Album]] = [:]
             for await (index, albums) in group { results[index] = albums }
-            for (index, (type, title)) in Self.plan.enumerated() {
-                if let albums = results[index], !albums.isEmpty { found.append(Row(id: type, title: title, albums: albums)) }
+            for (index, (type, row)) in Self.plan.enumerated() {
+                if let albums = results[index], !albums.isEmpty { found.append(Row(id: type, row: row, albums: albums)) }
             }
         }
         shelves = found

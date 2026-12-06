@@ -35,7 +35,9 @@ struct SubsonicClient: MusicServer {
     // MARK: Library
 
     func albumList(_ type: AlbumListType, size: Int = 30, offset: Int = 0) async throws -> [Album] {
-        let list: Wrapped<Album> = try await get("getAlbumList2", [("type", type.rawValue), ("size", "\(size)"), ("offset", "\(offset)")], key: "albumList2")
+        // By year needs its two ends; the later one first lists the newest first.
+        let years = type == .byYear ? [("fromYear", "3000"), ("toYear", "0")] : []
+        let list: Wrapped<Album> = try await get("getAlbumList2", [("type", type.rawValue), ("size", "\(size)"), ("offset", "\(offset)")] + years, key: "albumList2")
         return list.items
     }
 

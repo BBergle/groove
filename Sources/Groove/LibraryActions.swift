@@ -34,6 +34,15 @@ final class LibraryActions {
         }
     }
 
+    /// The liked lists and the playlists read the servers again (Settings → Library → Refresh
+    /// Library); what was liked here gives way to what the servers say.
+    func refresh() {
+        starredSongs = [:]
+        starredAlbums = [:]
+        likesChanged += 1
+        playlistsChanged += 1
+    }
+
     func add(_ songs: [Song], to playlist: Playlist) async throws {
         guard let client else { return }
         try await client.updatePlaylist(playlist.id, songIdsToAdd: songs.map(\.id))

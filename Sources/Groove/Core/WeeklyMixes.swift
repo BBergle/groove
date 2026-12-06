@@ -38,6 +38,12 @@ enum WeeklyMixes {
         return mixes
     }
 
+    /// Counts the times new mixes were asked for (Settings → Library), so Home makes them again.
+    static let roundKey = "home.mixesRound"
+
+    /// Throws this week's mixes away; the next look at Home makes new ones.
+    static func forget() { try? FileManager.default.removeItem(at: file) }
+
     static func weekKey(_ date: Date) -> String {
         let parts = Calendar(identifier: .iso8601).dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
         return "\(parts.yearForWeekOfYear ?? 0)-W\(parts.weekOfYear ?? 0)"

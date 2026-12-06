@@ -50,6 +50,21 @@ final class MyLibrary {
 
     func togglePin(_ pin: Pin) {
         if isPinned(pin) { pins.removeAll { $0.id == pin.id } } else { pins.insert(pin, at: 0) }
+        savePins()
+    }
+
+    /// Every artist you hid is back in your library.
+    func showAllArtists() {
+        hiddenArtistIds = []
+        save()
+    }
+
+    func removeAllPins() {
+        pins = []
+        savePins()
+    }
+
+    private func savePins() {
         guard let pinsKey, let data = try? JSONEncoder().encode(pins) else { return }
         UserDefaults.standard.set(data, forKey: pinsKey)
         cloud.set(data, forKey: pinsKey)

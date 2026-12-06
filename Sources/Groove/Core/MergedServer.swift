@@ -44,6 +44,8 @@ struct MergedServer: MusicServer {
         let albums = mergeAlbums(try await each { m in try await m.client.albumList(type, size: size, offset: offset).map { tagged($0, m) } })
         return switch type {
         case .alphabetical: albums.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .byArtist: albums.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
+        case .byYear: albums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         case .random: albums.shuffled()
         case .frequent: albums.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
         default: albums

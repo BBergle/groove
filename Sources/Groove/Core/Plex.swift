@@ -27,6 +27,8 @@ struct PlexClient: MusicServer {
         case .random: ("random", [])
         case .starred: ("titleSort", [("userRating>>", "8")])
         case .alphabetical: ("titleSort", [])
+        case .byArtist: ("artist.titleSort,titleSort", [])
+        case .byYear: ("year:desc,titleSort", [])
         }
         return try await items(all, [("type", "9"), ("sort", sort)] + filter, start: offset, size: size)
     }

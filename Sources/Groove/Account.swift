@@ -196,6 +196,20 @@ final class Account {
             testServer = Server(kind: .plex, tag: servers.isEmpty ? "" : "test", plex: library)
         }
         #endif
+        await checkServers()
+        save()
+    }
+
+    /// Asks every server again, one that refused the sign-in too, and has every list read afresh
+    /// (Settings → Library → Refresh Library).
+    func refresh() async {
+        await checkServers()
+        save()
+    }
+
+    /// Reads each server's profile; notes the ones that refuse the sign-in, and where a Plex
+    /// library has moved to.
+    private func checkServers() async {
         let checked = await withTaskGroup(of: (String, Result<ServerProfile, Error>, Server?).self) { group in
             for server in allServers {
                 group.addTask { await Self.check(server) }
@@ -206,13 +220,14 @@ final class Account {
         }
         for (key, result, moved) in checked {
             switch result {
-            case .success(let profile): profiles[key] = profile
+            case .success(let profile):
+                profiles[key] = profile
+                refused.remove(key)
             case .failure(let error) where (error as? SubsonicError) == .wrongPassword: refused.insert(key)
             case .failure: break
             }
             if let moved, let at = servers.firstIndex(where: { $0.key == key }) { servers[at] = moved }
         }
-        save()
     }
 
     /// The server's profile; for a Plex library that moved, where it is now.

@@ -32,7 +32,7 @@ the owner's working preferences. Read it too if it exists.
 | `Core/CoverCache.swift`, `CoverImage.swift` | Cover cache (memory + disk, keyed by id and pixel bucket; URLs carry a fresh salt) |
 | `CoverPalette.swift` | 6 cover colors for the Now Playing background (vivid hues first, then region averages) |
 | `RootView.swift` | Tabs, tab-reselect (pop to top), the Now Playing cover and button; opens an album/artist from Now Playing and comes back to it on Menu; draws Search once at launch (under black) so its first visit is instant |
-| `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library, Playback, Cache (size, space used, Clear Cache); every choice opens a page of options |
+| `SettingsView.swift` | Settings in pages: Servers (each server's page: Hide/Show, Sign Out; Add Server; Play Duplicates From), Library (hidden artists, pins, the Library's start section and orders, Home's rows, Refresh and Reset), Playback, Cache (size, space used, Clear Cache); every choice opens a page of options |
 | `NowPlayingView.swift` | Now Playing: idle mode, the remote watcher, the lava-lamp `Background` |
 | `NowPlayingButton.swift` | The Now Playing circle left of the tab bar (cover + bars; widens on focus); follows the system tab bar's frame each frame. Now Playing itself is a full-screen cover. |
 | `Timeline.swift` | Progress bar: click = prev/next, hold = ±10 s repeating, slide = scrub on lift; its recognizers also run while Now Playing's controls are hidden |
@@ -58,7 +58,8 @@ the owner's working preferences. Read it too if it exists.
 - **Test hooks:**
   - `GROOVE_TEST_PLAY=random|album:<id>|search:<word>` searches album names, so use one word.
     Spaces break `drive.sh`.
-  - `GROOVE_TEST_PANEL=lyrics|upNext|audio|none`
+  - `GROOVE_TEST_PANEL=lyrics|upNext|audio|none`; `GROOVE_TEST_PLAIN_LYRICS=1` drops the lyrics'
+    timings, to try the plain view.
   - `GROOVE_TEST_OPEN=album:<id>|artist:<id>|playlist:<id>`
   - `GROOVE_TEST_TRACK`, `GROOVE_TEST_SEEK_END`, `GROOVE_TEST_SCRIPT`
   - `GROOVE_TEST_OFFLINE=1` makes every download fail (songs already in the cache still play),
@@ -160,6 +161,10 @@ the owner's working preferences. Read it too if it exists.
     open, WAV reports only the length that is there, and a FLAC the server transcodes has no
     length at all (`TrackLoader.writeLength` fills it in once the file is whole). Never trust
     `AVAudioFile.length` of any other half-downloaded file.
+16. **Every page needs something that takes focus.** With nothing to focus, focus stays on the
+    tab bar, and Menu there leaves Groove for the Apple TV's home screen instead of going back.
+    Settings' read-only rows are buttons that do nothing for this reason; lists scroll by moving
+    focus, so long text (plain lyrics) is cut into focusable pieces.
 
 ## Style
 
