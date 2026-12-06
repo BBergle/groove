@@ -63,14 +63,26 @@ struct ArtistView: View {
             }
         }
         .task {
-            guard artist == nil, let client = account.client else { return }
-            do { artist = try await client.artist(artistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription }; return }
-            songs = await withTaskGroup(of: (String, [Song]).self) { group in
-                for album in artist?.album ?? [] { group.addTask { (album.id, (try? await client.album(album.id))?.song ?? []) } }
+            guard let client = account.client else { return }
+            if artist == nil {
+                do { artist = try await client.artist(artistId) } catch { if !Task.isCancelled { self.error = error.localizedDescription }; return }
+            }
+            // Again after leaving mid-read (an album opened at once), or Play would stay off for good.
+            guard songs.isEmpty, let ids = artist?.album.map(\.id) else { return }
+            let all = await withTaskGroup(of: (String, [Song]).self) { group in
+                // Six albums at a time: an artist with a hundred releases must not send a hundred
+                // requests at once, ahead of the page's covers.
+                var waiting = ids[...]
                 var all: [String: [Song]] = [:]
-                for await (id, list) in group { all[id] = list }
+                for id in waiting.prefix(6) { group.addTask { (id, (try? await client.album(id))?.song ?? []) } }
+                waiting = waiting.dropFirst(6)
+                for await (id, list) in group {
+                    all[id] = list
+                    if let id = waiting.popFirst() { group.addTask { (id, (try? await client.album(id))?.song ?? []) } }
+                }
                 return all
             }
+            if !Task.isCancelled { songs = all }
         }
     }
 }

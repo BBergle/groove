@@ -9,6 +9,10 @@ struct HomeView: View {
     @State private var mixes: [Mix] = []
     @State private var newReleases: [Album] = []
     @State private var loaded = false
+    /// The library New Releases and the mixes were read for: they change with it, not with each visit.
+    @State private var madeFor: LibraryScope?
+
+    private var scope: LibraryScope { LibraryScope(hidden: library.hiddenArtistIds, servers: account.revision) }
 
     struct Row: Identifiable {
         let id: AlbumListType
@@ -46,11 +50,14 @@ struct HomeView: View {
             }
         }
         .task(id: account.client?.key) { await load() }
-        .task(id: account.client?.key) {
-            guard let client = account.client else { return }
+        .task(id: scope) {
+            guard madeFor != scope, let client = account.client else { return }
             let year = Calendar.current.component(.year, from: .now)
-            newReleases = (try? await client.albums(releasedFrom: year, to: year - 1, size: 60)) ?? []
-            mixes = await WeeklyMixes.thisWeek(client: client, hidden: library.hiddenArtistIds)
+            let releases = try? await client.albums(releasedFrom: year, to: year - 1, size: 60)
+            let made = await WeeklyMixes.thisWeek(client: client, hidden: library.hiddenArtistIds)
+            guard !Task.isCancelled else { return }  // left mid-read: read again on the next visit
+            (newReleases, mixes) = (releases ?? newReleases, made)
+            if releases != nil { madeFor = scope }
         }
     }
 
