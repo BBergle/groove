@@ -160,7 +160,7 @@ private struct HiddenArtists: View {
                 ForEach(hidden) { artist in
                     Button { library.toggle(artist.id) } label: {
                         HStack(spacing: 20) {
-                            CoverImage(coverId: artist.coverArt, size: 64, round: true)
+                            CoverImage(coverId: artist.coverArt, size: SongRow.cover, round: true)
                             Text(artist.name)
                             Spacer()
                             Text("Show in Library").opacity(0.6)
@@ -191,7 +191,7 @@ private struct PinnedItems: View {
                 ForEach(library.pins) { pin in
                     Button { library.togglePin(pin) } label: {
                         HStack(spacing: 20) {
-                            CoverImage(coverId: pin.coverArt, size: 64, round: pin.kind == .artist)
+                            CoverImage(coverId: pin.coverArt, size: SongRow.cover, round: pin.kind == .artist)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(pin.title).lineLimit(1)
                                 if let subtitle = pin.subtitle { Text(subtitle).font(.rowDetail).opacity(0.6).lineLimit(1) }

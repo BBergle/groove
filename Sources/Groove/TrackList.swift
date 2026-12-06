@@ -58,13 +58,16 @@ struct SongRow: View {
     var numbered = false
     /// Picked up in Up Next, to be moved: arrows in place of the length.
     var moving = false
+    /// The cover's size in a row, here and in Settings' lists. (64 read as too small to the
+    /// owner once the type had come down; the type stayed.)
+    static let cover: CGFloat = 84
 
     var body: some View {
         HStack(spacing: 20) {
             if numbered {
                 Text(song.track.map(String.init) ?? "").font(.callout).monospacedDigit().frame(width: 44, alignment: .trailing).foregroundStyle(.secondary)
             } else {
-                CoverImage(coverId: song.coverArt, size: 64)
+                CoverImage(coverId: song.coverArt, size: Self.cover)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.row).lineLimit(1)
