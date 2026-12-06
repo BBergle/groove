@@ -112,7 +112,7 @@ the owner's working preferences. Read it too if it exists.
    - Gate them with `gestureRecognizerShouldBegin` so focus moves normally elsewhere.
 6. **Now Playing idle:**
    - Now Playing is a full-screen cover (no tab bar). After 6 s of no presses while playing, the
-     buttons fade, then the cover grows. Focus moves to the timeline first.
+     buttons fade, then the cover grows. Focus moves to the timeline once they have faded.
    - Waking, the content settles before the buttons return.
    - Up, down and select only wake. Left and right act at once: a click skips and leaves the
      screen as it is (hidden stays hidden); holding to scrub shows the controls.

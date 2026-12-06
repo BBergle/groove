@@ -62,6 +62,8 @@ final class MergedServerTests: XCTestCase {
         XCTAssertTrue(MergedServer.better(near, local: true, than: remote, local: false))   // same within 5%: local wins
         XCTAssertFalse(MergedServer.better(remote, local: false, than: near, local: true))
         XCTAssertFalse(MergedServer.better(mp3, local: true, than: remote, local: false))   // quality first
+        let unknown = try JSONDecoder().decode(Song.self, from: Data(#"{"id":"4","title":"Clap","suffix":"flac"}"#.utf8))
+        XCTAssertTrue(MergedServer.better(unknown, local: true, than: remote, local: false))  // no bit rate (Plex in an album): same quality
         XCTAssertTrue(MergedServer.isLocal(URL(string: "https://192-168-1-10.abc123.plex.direct:32400")))
         XCTAssertTrue(MergedServer.isLocal(URL(string: "http://192.168.1.10:4533")))
         XCTAssertFalse(MergedServer.isLocal(URL(string: "https://73-12-4-9.abc123.plex.direct:32400")))

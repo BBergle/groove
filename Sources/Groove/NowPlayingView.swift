@@ -66,9 +66,11 @@ struct NowPlayingView: View {
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, playback.isPlaying else { return }
-            timelineFocused = true  // so left and right, hidden, skip and scrub
-            try? await Task.sleep(for: .milliseconds(100))  // focus first, then hide
-            if !Task.isCancelled { idle = true }
+            idle = true
+            // Once the controls have faded (0.25 s), focus moves to the timeline unseen, so left
+            // and right, hidden, skip and scrub. Moving it first showed the jump.
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled, idle { timelineFocused = true }
         }
         // Pausing (the listener's, not the engine's gap between songs) shows the controls. Sound
         // starting again (after a pause, a seek or the next song loading) starts the idle wait

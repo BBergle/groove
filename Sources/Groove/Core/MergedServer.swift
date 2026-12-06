@@ -326,14 +326,19 @@ struct MergedServer: MusicServer {
     static func key(of album: Album) -> String { norm(album.artist) + "|" + norm(album.name) }
     static func key(of song: Song) -> String { norm(song.album ?? "") + "|" + norm(song.title) + "|\(song.discNumber ?? 1)" }
 
-    /// Whether copy `a` beats copy `b`: lossless first, then the higher bit rate (it follows bit
-    /// depth and sample rate; within 5% counts as the same, as servers measure the same file a
-    /// little differently), then the server on the home network, then the first server.
+    /// Whether copy `a` beats copy `b`: lossless first; then bit depth and sample rate when both
+    /// servers say, else the bit rate when both say (within 5% counts as the same: servers measure
+    /// one file a little differently); then the server on the home network; then the first server.
+    /// What a server doesn't say (Plex lists no bit rate in an album) counts as the same.
     static func better(_ a: Song, local aLocal: Bool, than b: Song, local bLocal: Bool) -> Bool {
         let lossless = { (s: Song) in ["flac", "alac", "wav", "wave", "aif", "aiff", "aifc"].contains(s.suffix?.lowercased() ?? "") }
         if lossless(a) != lossless(b) { return lossless(a) }
-        let (x, y) = (Double(a.bitRate ?? 0), Double(b.bitRate ?? 0))
-        if abs(x - y) > 0.05 * max(x, y) { return x > y }
+        if let ad = a.bitDepth, let ar = a.samplingRate, let bd = b.bitDepth, let br = b.samplingRate, (ad, ar) != (bd, br) {
+            return (ad, ar) > (bd, br)
+        }
+        if let x = a.bitRate.map(Double.init), let y = b.bitRate.map(Double.init), x > 0, y > 0, abs(x - y) > 0.05 * max(x, y) {
+            return x > y
+        }
         return aLocal && !bLocal
     }
 
