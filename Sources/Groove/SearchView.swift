@@ -5,10 +5,24 @@ struct SearchView: View {
     @Environment(Playback.self) private var playback
     @State private var query = ""
     @State private var result: SearchResult?
+    /// Newest first. A search is kept once something in its results is opened or played, so
+    /// half-typed words never land here.
+    @AppStorage("recentSearches") private var recentStore = ""
+    private var recent: [String] { recentStore.split(separator: "\n").map(String.init) }
 
     var body: some View {
         ScrollView {
-            if let result {
+            if query.isEmpty && !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Recently Searched").font(.title3.bold())
+                    ForEach(recent, id: \.self) { words in
+                        Button { query = words } label: { Label(words, systemImage: "clock.arrow.circlepath").font(.title3) }
+                            .buttonStyle(RowButtonStyle())
+                    }
+                    // Last, so focus coming down from the keyboard lands on a search, not on this.
+                    Button("Clear Recent Searches") { recentStore = "" }.buttonStyle(.glass).padding(.top, 20)
+                }
+            } else if let result {
                 LazyVStack(alignment: .leading, spacing: 60) {
                     if !result.artist.isEmpty {
                         Shelf(title: "Artists", columns: 6) { ForEach(result.artist) { ArtistCard(artist: $0) } }
@@ -35,5 +49,14 @@ struct SearchView: View {
             found.artist = SearchResult.rankedArtists(found.artist, for: query)
             result = found
         }
+        // Opening a result (the page goes away under it) or playing one keeps the search.
+        .onDisappear(perform: remember)
+        .onChange(of: playback.queueStarts) { remember() }
+    }
+
+    private func remember() {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty, result != nil else { return }
+        recentStore = ([words] + recent.filter { $0.caseInsensitiveCompare(words) != .orderedSame }).prefix(10).joined(separator: "\n")
     }
 }
