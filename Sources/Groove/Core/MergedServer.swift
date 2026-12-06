@@ -153,10 +153,10 @@ struct MergedServer: MusicServer {
         try await everyCopy(songId) { try await $0.client.scrobble($1, submission: submission, at: time) }
     }
 
-    /// Made on the server of the first song's copy that plays (or the first server); songs that
+    /// Made on the server of the first song's copy that plays (or the first server shown); songs that
     /// server doesn't have are left out.
     func createPlaylist(name: String, songIds: [String]) async throws {
-        let target = songIds.first.flatMap { try? route($0).0 } ?? members[0]
+        let target = songIds.first.flatMap { try? route($0).0 } ?? shown.first ?? members[0]
         try await target.client.createPlaylist(name: name, songIds: songIds.compactMap { raw(of: $0, on: target) })
     }
 

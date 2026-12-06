@@ -92,7 +92,7 @@ struct SettingsView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(server.name)
-                                    Text(server.kindName + " · " + server.user + (server.kind == .subsonic && account.isOcto ? " · Octo" : ""))
+                                    Text(server.detail + (server.kind == .subsonic && account.isOcto ? " · Octo" : ""))
                                         .font(.callout).opacity(0.6)
                                 }
                                 Spacer()

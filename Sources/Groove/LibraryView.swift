@@ -17,12 +17,14 @@ struct LibraryView: View {
             }
         }
     }
+    @Environment(Account.self) private var account
     @State private var section = Section.liked
     @FocusState private var focused: Section?
 
     var body: some View {
         HStack(alignment: .top, spacing: 60) {
             VStack(alignment: .leading, spacing: 4) {
+                if account.shownServers.count > 1 { serverChoice.padding(.bottom, 20) }
                 ForEach(Section.allCases) { choice in
                     Button { section = choice } label: { Label(choice.rawValue, systemImage: choice.icon) }
                         .buttonStyle(RowButtonStyle(selected: section == choice))
@@ -45,9 +47,25 @@ struct LibraryView: View {
                         .disabled(choice != section)
                 }
             }
+            .id(account.libraryServer)  // another server's music: every section reads again
             .focusSection()
         }
         .defaultFocus($focused, section, priority: .userInitiated)  // arriving from the tab bar starts in the list
+    }
+
+    /// All servers or one, when there are several.
+    private var serverChoice: some View {
+        @Bindable var account = account
+        let name = account.shownServers.first { $0.key == account.libraryServer }?.name ?? "All Servers"
+        return Menu {
+            Picker("Server", selection: $account.libraryServer) {
+                Text("All Servers").tag(String?.none)
+                ForEach(account.shownServers) { Text($0.name).tag(Optional($0.key)) }
+            }
+        } label: {
+            Label(name, systemImage: "server.rack").lineLimit(1)
+        }
+        .buttonStyle(.glass)
     }
 
     @ViewBuilder private func page(_ choice: Section) -> some View {
@@ -90,7 +108,7 @@ struct AlbumsGrid: View {
 
     /// Loads pages until one adds something, so a page of hidden albums doesn't stall the grid.
     private func loadMore() async {
-        guard let client = account.client else { return }
+        guard let client = account.libraryClient else { return }
         let before = albums.count
         while !done && albums.count == before {
             do {
@@ -143,7 +161,7 @@ struct SongsList: View {
 
     /// Loads pages until one adds something, so a page of hidden artists doesn't stall the list.
     private func loadMore() async {
-        guard !loading, let client = account.client else { return }
+        guard !loading, let client = account.libraryClient else { return }
         loading = true
         defer { loading = false }
         let before = songs.count
@@ -179,7 +197,7 @@ struct LikedAlbumsGrid: View {
             ForEach(shown) { AlbumCard(album: $0) }
         }
         .task(id: actions.likesChanged) {
-            guard let client = account.client else { return }
+            guard let client = account.libraryClient else { return }
             do { albums = try await client.starred().album } catch { self.error = error.localizedDescription }
         }
         if let error { Text(error).foregroundStyle(.secondary) }
@@ -197,7 +215,7 @@ struct ArtistsGrid: View {
             ForEach(artists.filter { library.includes($0.id) }) { ArtistCard(artist: $0) }
         }
         .task {
-            guard artists.isEmpty, let client = account.client else { return }
+            guard artists.isEmpty, let client = account.libraryClient else { return }
             do { artists = try await client.artists() } catch { self.error = error.localizedDescription }
         }
         if let error { Text(error).foregroundStyle(.secondary) }

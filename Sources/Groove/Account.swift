@@ -20,9 +20,14 @@ final class Account {
 
         var id: String { key }
         var key: String { client?.key ?? address }
+        // ponytail: two Navidrome servers share the name; Settings tells them apart by address.
         var name: String {
-            guard let plex else { return URL(string: address)?.host() ?? address }
+            guard let plex else { return "Navidrome" }
             return plex.title == "Music" ? plex.serverName : plex.serverName + " · " + plex.title
+        }
+        /// Under the name in Settings: where it is and who's signed in.
+        var detail: String {
+            kind == .plex ? "Plex · " + user : (Account.parse(address)?.host() ?? address) + " · " + user
         }
         var kindName: String { kind == .plex ? "Plex" : "Navidrome" }
 
@@ -50,12 +55,26 @@ final class Account {
     #endif
 
     /// Everything, as one server. Nil when signed in nowhere.
-    var client: (any MusicServer)? {
+    var client: (any MusicServer)? { merged(only: nil) }
+
+    /// The Library page's choice: one server's music, by key, or nil for every shown server.
+    var libraryServer: String? = UserDefaults.standard.string(forKey: Keys.libraryServer) {
+        didSet { defaults.set(libraryServer, forKey: Keys.libraryServer) }
+    }
+    /// The servers shown in Groove, for the Library's choice.
+    var shownServers: [Server] { allServers.filter { !hidden.contains($0.key) } }
+    /// What the Library page lists: one server's music when one is chosen (and still shown).
+    var libraryClient: (any MusicServer)? {
+        merged(only: shownServers.contains { $0.key == libraryServer } ? libraryServer : nil)
+    }
+
+    /// The servers as one; `only` keeps the lists to that server (the rest still play their songs).
+    private func merged(only: String?) -> (any MusicServer)? {
         let all = allServers
         guard !all.isEmpty else { return nil }
         let members = all.compactMap { server in
             server.client.map { MergedServer.Member(tag: server.tag, name: server.name, client: $0, profile: profiles[server.key],
-                                                    hidden: hidden.contains(server.key)) }
+                                                    hidden: hidden.contains(server.key) || (only != nil && only != server.key)) }
         }
         return MergedServer(members: members, preferred: preferred)
     }
@@ -75,7 +94,7 @@ final class Account {
 
     private let defaults = UserDefaults.standard
     private enum Keys {
-        static let hidden = "servers.hidden", preferred = "servers.prefer", library = "library.key"
+        static let hidden = "servers.hidden", preferred = "servers.prefer", library = "library.key", libraryServer = "library.server"
         // Before several servers: one server, its address and user in UserDefaults.
         static let oldAddress = "server.address", oldUser = "server.user", oldKind = "server.kind"
     }

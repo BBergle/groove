@@ -53,7 +53,7 @@ struct PlaylistsGrid: View {
     }
 
     private func load() async {
-        guard let client = account.client else { return }
+        guard let client = account.libraryClient else { return }
         do { playlists = try await client.playlists() } catch { self.error = error.localizedDescription }
     }
 
@@ -155,7 +155,7 @@ struct LikedView: View {
             }
         }
         .task(id: actions.likesChanged) {
-            guard let client = account.client else { return }
+            guard let client = account.libraryClient else { return }
             do { starred = try await client.starred() } catch { self.error = error.localizedDescription }
         }
     }
