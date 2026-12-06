@@ -2,26 +2,45 @@ import SwiftUI
 
 struct ArtistView: View {
     @Environment(Account.self) private var account
-    @Environment(MyLibrary.self) private var library
     let artistId: String
     @State private var artist: Artist?
     @State private var error: String?
+    @State private var kind = AlbumKind.all
+    @AppStorage("artistAlbumSort") private var sort = AlbumSort.newest
 
     var body: some View {
         ScrollView {
             if let artist {
+                let kinds = AlbumKind.allCases.filter { $0 == .all || artist.album.contains(where: $0.includes) }
                 HStack(spacing: 40) {
                     CoverImage(coverId: artist.coverArt, size: 180, round: true)
                     VStack(alignment: .leading, spacing: 20) {
                         Text(artist.name).font(.largeTitle.bold())
-                        LibraryButton(artistId: artist.id)
+                        // Filters only for the kinds this artist has; the sort sticks between artists.
+                        HStack(spacing: 16) {
+                            if kinds.count > 2 {
+                                ForEach(kinds, id: \.self) { choice in
+                                    // One button whose fill shows the choice, so focus stays put when it changes.
+                                    Button(choice.rawValue) { kind = choice }
+                                        .buttonStyle(ChipStyle(selected: choice == kind))
+                                }
+                            }
+                            Menu {
+                                Picker("Sort", selection: $sort) {
+                                    ForEach(AlbumSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                }
+                            } label: {
+                                Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
+                            }
+                            .buttonStyle(.glass)
+                        }
                     }
                 }
                 .focusSection()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 40)
                 LazyVGrid(columns: Layout.grid(), alignment: .leading, spacing: 60) {
-                    ForEach(artist.album.sorted { ($0.year ?? 0) > ($1.year ?? 0) }) { AlbumCard(album: $0) }
+                    ForEach(sort.sorted(artist.album.filter(kind.includes))) { AlbumCard(album: $0) }
                 }
             } else if let error {
                 Text(error).foregroundStyle(.secondary)
@@ -36,16 +55,56 @@ struct ArtistView: View {
     }
 }
 
-/// In Library, or Add to Library to show a hidden artist again.
-struct LibraryButton: View {
-    @Environment(MyLibrary.self) private var library
-    let artistId: String
+/// A filter pill: glass, filled when chosen, light with dark text when focused (as tvOS's own
+/// glass buttons are).
+struct ChipStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { Chip(configuration: configuration, selected: selected) }
 
-    var body: some View {
-        let inLibrary = library.includes(artistId)
-        Button { library.toggle(artistId) } label: {
-            Label(inLibrary ? "In Library" : "Add to Library", systemImage: inLibrary ? "checkmark" : "plus")
+    private struct Chip: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(selected ? .semibold : .regular))
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .padding(.horizontal, 28).padding(.vertical, 14)
+                .glassEffect(.regular.tint(.white.opacity(focused ? 0.85 : selected ? 0.3 : 0)), in: .capsule)
+                .scaleEffect(focused && !configuration.isPressed ? 1.06 : 1)
+                .shadow(color: .black.opacity(focused ? 0.3 : 0), radius: 10, y: 6)
+                .animation(.easeOut(duration: 0.16), value: focused)
         }
-        .buttonStyle(.glass)
+    }
+}
+
+/// Apple Music's split of an artist's releases. The server's release types decide (OpenSubsonic);
+/// without them, a short release counts as a single or EP.
+enum AlbumKind: String, CaseIterable {
+    case all = "All", albums = "Albums", singles = "Singles & EPs", compilations = "Compilations"
+
+    func includes(_ album: Album) -> Bool { self == .all || Self.of(album) == self }
+
+    static func of(_ album: Album) -> AlbumKind {
+        let types = album.releaseTypes
+        if album.isCompilation || types.contains("compilation") { return .compilations }
+        if types.contains("album") { return .albums }
+        if types.contains("single") || types.contains("ep") { return .singles }
+        // ponytail: song-count guess for servers without release types; 6 songs or fewer is an EP.
+        return album.songCount <= 6 ? .singles : .albums
+    }
+}
+
+enum AlbumSort: String, CaseIterable {
+    case newest = "Newest", oldest = "Oldest", name = "A–Z", mostPlayed = "Most Played"
+
+    func sorted(_ albums: [Album]) -> [Album] {
+        switch self {
+        case .newest: albums.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+        case .oldest: albums.sorted { ($0.year ?? .max) < ($1.year ?? .max) }
+        case .name: albums.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .mostPlayed: albums.sorted { ($0.playCount ?? 0) > ($1.playCount ?? 0) }
+        }
     }
 }

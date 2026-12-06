@@ -74,6 +74,9 @@ struct Album: LibraryItem, Hashable, Identifiable, Sendable {
     var isExternal: Bool
     /// How often the album has been played; nil when the server doesn't say.
     var playCount: Int?
+    /// OpenSubsonic: album, single, ep, compilation... (lower case); empty when the server doesn't say.
+    var releaseTypes: [String]
+    var isCompilation: Bool
     /// Filled by getAlbum only.
     var song: [Song]
 
@@ -92,6 +95,8 @@ struct Album: LibraryItem, Hashable, Identifiable, Sendable {
         starred = c.opt("starred")
         isExternal = c.opt("isExternal") ?? false
         playCount = c.opt("playCount")
+        releaseTypes = (c.opt("releaseTypes") as [String]? ?? []).map { $0.lowercased() }
+        isCompilation = c.opt("isCompilation") ?? false
         song = c.library("song")
         if !song.isEmpty {  // Octo counts the outside songs it added; count what is left
             songCount = song.count

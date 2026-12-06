@@ -34,7 +34,7 @@ enum DebugHooks {
         if let words = env["GROOVE_TEST_SEARCH"]?.replacingOccurrences(of: "_", with: " ") {
             for _ in 0..<50 where account.client == nil { try? await Task.sleep(for: .milliseconds(200)) }
             if let result = try? await account.client?.search(words, artists: 50) {
-                log.info("TEST: search \(words, privacy: .public): artists \(SearchResult.rankedArtists(result.artist, for: words).map { "\($0.name)(\($0.albumCount))" }.joined(separator: " | "), privacy: .public)")
+                log.info("TEST: search \(words, privacy: .public): artists \(SearchResult.rankedArtists(result.artist, for: words).map { "\($0.name)(\($0.albumCount)) \($0.id)" }.joined(separator: " | "), privacy: .public)")
                 log.info("TEST: search albums \(result.album.map { "\($0.name) [\($0.artist)]" }.joined(separator: " | "), privacy: .public)")
             }
         }
