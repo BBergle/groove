@@ -248,6 +248,13 @@ final class Playback {
         sendNext()
     }
 
+    /// Moves an upcoming entry to right after the song playing.
+    func moveToNext(_ entry: QueueEntry) {
+        guard let at = queue.firstIndex(of: entry), at > index + 1 else { return }
+        queue.insert(queue.remove(at: at), at: index + 1)
+        sendNext()
+    }
+
     private func insert(_ songs: [Song], at position: Int) {
         guard !songs.isEmpty else { return }
         if queue.isEmpty {

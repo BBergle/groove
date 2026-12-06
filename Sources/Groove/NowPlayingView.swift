@@ -18,7 +18,8 @@ struct NowPlayingView: View {
     @FocusState private var timelineFocused: Bool
     @FocusState private var heartFocused: Bool
     @State private var queuesSeen = 0
-    /// Focus is in the plain lyrics: the controls stay up while they are read.
+    /// Focus is in the plain lyrics, or a song in Up Next is being moved: the controls stay up
+    /// meanwhile.
     @State private var readingLyrics = false
     /// The Lyrics button's choice: only lyrics timed to the song, or any there are.
     @AppStorage("lyrics.syncedOnly") private var syncedOnly = false
@@ -130,7 +131,7 @@ struct NowPlayingView: View {
                 }
             }
             .opacity(lyrics.loading ? 0 : 1)
-        case .upNext: UpNextView()
+        case .upNext: UpNextView(arranging: $readingLyrics)
         case .audio: AudioDetailsView()
         case .none: EmptyView()
         }
