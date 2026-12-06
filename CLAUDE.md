@@ -103,11 +103,14 @@ the owner's working preferences. Read it too if it exists.
      doesn't hold up other presses.
    - Gate them with `gestureRecognizerShouldBegin` so focus moves normally elsewhere.
 6. **Now Playing idle:**
-   - After 6 s of no presses while playing, the tab bar and buttons fade, then the cover grows.
-     Focus moves to the timeline first.
+   - Now Playing is a full-screen cover (no tab bar). After 6 s of no presses while playing, the
+     buttons fade, then the cover grows. Focus moves to the timeline first.
    - Waking, the content settles before the buttons return.
-   - Up, down and select only wake. Left and right act at once (skip, scrub).
-   - The buttons go through `act { }` so a click while hidden only wakes.
+   - Up, down and select only wake. Left and right act at once: a click skips and leaves the
+     screen as it is (hidden stays hidden); holding to scrub shows the controls.
+   - Pausing shows the controls; playing again restarts the idle wait without showing them.
+   - The buttons go through `act { }` so a click while hidden only wakes. Menu wakes first, then
+     closes Now Playing.
 7. **Never morph text through a width change.** Keep the column width fixed while things grow,
    and cross-fade text with `.id(...)` plus an asymmetric transition (out fast, in late).
 8. **Tiles with custom art move their caption down when focused.** tvOS only does that for its

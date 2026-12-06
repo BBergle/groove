@@ -18,6 +18,8 @@ struct Timeline: View {
     private var shown: Double { target ?? playback.elapsed }
     /// Any skip or scrub, so Now Playing shows its controls.
     let activity: () -> Void
+    /// A click to the next or previous song: keeps the controls up but doesn't bring them back.
+    let nudge: () -> Void
     let select: () -> Void
 
     var body: some View {
@@ -79,7 +81,7 @@ struct Timeline: View {
     }
 
     private func click(_ forward: Bool) {
-        activity()
+        nudge()
         forward ? playback.next() : playback.previous()
     }
 

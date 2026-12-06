@@ -59,7 +59,7 @@ struct NowPlayingView: View {
         .onChange(of: playback.isPlaying, initial: true) { UIApplication.shared.isIdleTimerDisabled = playback.isPlaying }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onExitCommand { if idle { wake() } else { dismiss() } }  // Menu wakes first, then goes back
-        .background { RemoteActivity(swallow: idle) { wake() } }
+        .background { RemoteActivity(swallow: idle, touched: wake, nudged: keepAwake) }
         .task(id: lastActivity) {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, playback.isPlaying else { return }
@@ -67,9 +67,12 @@ struct NowPlayingView: View {
             try? await Task.sleep(for: .milliseconds(100))  // focus first, then hide
             if !Task.isCancelled { idle = true }
         }
-        // Starting or stopping starts the idle wait over: a scrub's seek caught mid-load (not playing
-        // at the 6 s check) would otherwise leave the controls up for good.
-        .onChange(of: playback.isPlaying) { wake() }
+        // Pausing shows the controls. Starting again (after a pause, a seek or the next song loading)
+        // starts the idle wait over without showing them: a seek caught mid-load at the 6 s check
+        // would otherwise leave them up for good, and a skip while hidden must stay hidden.
+        .onChange(of: playback.isPlaying) {
+            if playback.isPlaying { lastActivity = Date() } else if !playback.isLoading { wake() }
+        }
         // Arriving because a song was picked starts on the progress bar, not the tab bar. (Browsing
         // past this tab leaves focus in the tab bar.)
         .task(id: playback.queueStarts) {
@@ -136,7 +139,7 @@ struct NowPlayingView: View {
 
     private func controls(_ song: Song) -> some View {
         VStack(spacing: 14) {
-            Timeline(focus: $timelineFocused, activity: wake) { act { playback.toggle() } }
+            Timeline(focus: $timelineFocused, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
                 Button { act { playback.toggleShuffle() } } label: { icon("shuffle", on: playback.shuffle) }
                 Button { act { actions.toggleStar(song) } } label: { icon(actions.isStarred(song) ? "heart.fill" : "heart") }
@@ -166,6 +169,9 @@ struct NowPlayingView: View {
 
     /// A press while the controls are hidden only brings them back.
     private func act(_ action: () -> Void) { if idle { wake() } else { action() } }
+
+    /// A skip: keeps the controls up if they are, but doesn't bring them back.
+    private func keepAwake() { if !idle { lastActivity = Date() } }
 
     private func wake() {
         lastActivity = Date()
@@ -243,12 +249,16 @@ struct Background: View {
 /// a click starts with a touch, which this does see.)
 private struct RemoteActivity: UIViewRepresentable {
     let swallow: Bool
+    /// Up and down: wake the screen.
     let touched: () -> Void
+    /// Left and right: a skip, which leaves the screen as it is (a hold-scrub wakes it via the timeline).
+    let nudged: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> Host { Host(coordinator: context.coordinator) }
     func updateUIView(_ view: Host, context: Context) {
         context.coordinator.touched = touched
+        context.coordinator.nudged = nudged
         context.coordinator.swallow = swallow
     }
     static func dismantleUIView(_ view: Host, coordinator: Coordinator) { coordinator.detach() }
@@ -262,10 +272,11 @@ private struct RemoteActivity: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var touched: () -> Void = {}
+        var nudged: () -> Void = {}
         var swallow = false { didSet { waking?.cancelsTouchesInView = swallow } }
         /// Up, down: asleep, they only wake the screen.
         private var waking: UILongPressGestureRecognizer?
-        /// Left, right and touches: they wake the screen and still do their job (skip, scrub).
+        /// Left, right: they do their job (skip, scrub) without waking the screen.
         private var passing: UILongPressGestureRecognizer?
 
         func attach(to window: UIWindow?) {
@@ -296,7 +307,7 @@ private struct RemoteActivity: UIViewRepresentable {
 
         @objc private func fired(_ r: UILongPressGestureRecognizer) {
             guard r.state == .began else { return }
-            touched()
+            r === passing ? nudged() : touched()
             // Let go at once: a thumb resting on the clickpad would otherwise keep this gesture
             // alive and hold up every other press, play/pause included.
             r.isEnabled = false
