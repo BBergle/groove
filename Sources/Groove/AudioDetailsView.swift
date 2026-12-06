@@ -29,6 +29,11 @@ struct AudioDetailsView: View {
                 }
 
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 30, verticalSpacing: 14) {
+                    // Where it plays from, and where else the same song is.
+                    let servers = song.map { (playback.client as? MergedServer)?.serverNames(of: $0.id) ?? [] } ?? []
+                    if let from = servers.first {
+                        row("Server", [from], more: [servers.count > 1 ? "also on " + servers.dropFirst().joined(separator: ", ") : nil])
+                    }
                     row("File", [codec(audio, song), hz(audio.sourceRate), song?.bitDepth.map { "\($0)-bit" }, audio.sourceLayout])
                     row("Groove", [hz(audio.playerRate), "\(audio.playerChannels) ch",
                                    audio.converting ? "converted, mastering quality" : "no conversion",

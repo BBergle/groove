@@ -199,6 +199,11 @@ struct MergedServer: MusicServer {
         return nil
     }
 
+    /// The servers holding the copies in `id`, the one that plays first.
+    func serverNames(of id: String) -> [String] {
+        id.split(separator: "|").compactMap { locate(String($0))?.0.name }
+    }
+
     // MARK: Ids
 
     private func id(_ member: Member, _ raw: String) -> String { member.tag.isEmpty ? raw : member.tag + "~" + raw }
