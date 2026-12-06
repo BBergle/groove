@@ -31,3 +31,8 @@ struct RowButtonStyle: ButtonStyle {
         }
     }
 }
+
+extension View {
+    /// A page's main action (Play): solid glass in the page's color. Its neighbors use `.glass`.
+    func mainButton(_ tint: Color?) -> some View { buttonStyle(.glassProminent).tint(tint) }
+}

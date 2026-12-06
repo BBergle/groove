@@ -126,6 +126,9 @@ the owner's working preferences. Read it too if it exists.
 - Comments say why, in plain sentences. `// ponytail:` marks a deliberate shortcut and names
   its limit.
 - Smallest change that works. Reuse what's here before adding anything.
+- Page buttons are Liquid Glass: the main action (Play) is `.mainButton(tint)` in the page's
+  color (cover palette, mix color, pink for Liked), the rest `.buttonStyle(.glass)`, icon-only
+  ones `.buttonBorderShape(.circle)`. Album and playlist pages sit on the cover's `Background`.
 - Every UI change is checked with `drive.sh` screenshots (or a recording for animations), then
   installed on the TV. Report what the simulator could not verify.
 - Commit messages: a summary line, then why. Commit and push only when the owner asks; they

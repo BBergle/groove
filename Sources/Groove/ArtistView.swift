@@ -46,5 +46,6 @@ struct LibraryButton: View {
         Button { library.toggle(artistId) } label: {
             Label(inLibrary ? "In Library" : "Add to Library", systemImage: inLibrary ? "checkmark" : "plus")
         }
+        .buttonStyle(.glass)
     }
 }

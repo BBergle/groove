@@ -27,6 +27,7 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
                 Button { playback.shuffleLibrary(hiding: library.hiddenArtistIds) } label: { Label("Shuffle Library", systemImage: "shuffle") }
+                    .buttonStyle(.glass)
                 if !library.pins.isEmpty {
                     Shelf(title: "Pinned") { ForEach(library.pins) { PinCard(pin: $0) } }
                 }

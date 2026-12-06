@@ -70,6 +70,7 @@ struct PlaylistView: View {
     let playlistId: String
     @State private var playlist: Playlist?
     @State private var error: String?
+    @State private var colors = CoverPalette.quiet
 
     var body: some View {
         Group {
@@ -81,8 +82,10 @@ struct PlaylistView: View {
                         Text("\(playlist.songCount) songs · \(clock(playlist.duration))").font(.caption).foregroundStyle(.secondary)
                         HStack(spacing: 24) {
                             Button { playback.setQueue(playlist.entry) } label: { Label("Play", systemImage: "play.fill") }
+                                .mainButton(colors[0])
                             Button { playback.setQueue(playlist.entry.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
                         }
+                        .buttonStyle(.glass)
                         .disabled(playlist.entry.isEmpty)
                         if let error { Text(error).font(.caption).foregroundStyle(.red) }
                     }
@@ -107,9 +110,13 @@ struct PlaylistView: View {
                 ProgressView()
             }
         }
+        .background { Background(colors: colors, dim: 0.35).ignoresSafeArea() }
         .task(id: actions.playlistsChanged) {
             guard let client = account.client else { return }
             do { playlist = try await client.playlist(playlistId) } catch { self.error = error.localizedDescription }
+            guard colors == CoverPalette.quiet, let cover = playlist?.coverArt else { return }
+            let found = await CoverPalette.colors(cover, client: client)
+            withAnimation(.easeInOut(duration: 1.2)) { colors = found }
         }
     }
 
@@ -134,8 +141,10 @@ struct LikedView: View {
                 if !starred.song.isEmpty {
                     HStack(spacing: 24) {
                         Button { playback.setQueue(starred.song) } label: { Label("Play", systemImage: "play.fill") }
+                            .mainButton(.pink)
                         Button { playback.setQueue(starred.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
                     }
+                    .buttonStyle(.glass)
                     TrackList(songs: starred.song)
                 }
                 if !starred.album.isEmpty {

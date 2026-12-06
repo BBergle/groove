@@ -4,7 +4,7 @@ import SwiftUI
 struct MixArt: View {
     let mix: Mix
 
-    private var colors: [Color] {
+    var colors: [Color] {
         switch mix.kind {
         case .weekly: [.pink, .orange]
         case .rediscover: [.teal, .blue]
@@ -57,9 +57,11 @@ struct MixView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         HStack(spacing: 24) {
                             Button { playback.setQueue(mix.songs) } label: { Label("Play", systemImage: "play.fill") }
+                                .mainButton(MixArt(mix: mix).colors[0])
                                 .focused($playFocused)
                             Button { playback.setQueue(mix.songs.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
                         }
+                        .buttonStyle(.glass)
                     }
                 }
                 .focusSection()

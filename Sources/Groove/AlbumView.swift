@@ -67,6 +67,7 @@ struct AlbumView: View {
             }
             HStack(spacing: 24) {
                 Button { playback.setQueue(album.song) } label: { Label("Play", systemImage: "play.fill") }
+                    .mainButton(colors[0])
                     .focused($playFocused)
                     .disabled(album.song.isEmpty)
                 Button { playback.setQueue(album.song.shuffled()) } label: { Label("Shuffle", systemImage: "shuffle") }
@@ -75,8 +76,11 @@ struct AlbumView: View {
                     Label(actions.isStarred(album) ? "Unlike" : "Like",
                           systemImage: actions.isStarred(album) ? "heart.fill" : "heart").labelStyle(.iconOnly)
                 }
+                .buttonBorderShape(.circle)
                 Menu { AlbumMenu(album: album) } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
+                    .buttonBorderShape(.circle)
             }
+            .buttonStyle(.glass)
         }
     }
 
