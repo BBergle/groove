@@ -139,8 +139,7 @@ struct NowPlayingView: View {
                 Button { act { toggle(.upNext) } } label: { icon("list.bullet") }
                 Button { act { toggle(.audio) } } label: { icon("waveform") }
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
+            .buttonStyle(IconButtonStyle())
             .font(.title3)
             // Down from the full-width timeline lands on the first button; tvOS picked the last.
             .focusSection()
@@ -148,7 +147,7 @@ struct NowPlayingView: View {
         }
     }
 
-    /// The same size for every symbol, so the circles match.
+    /// The same size for every symbol, so the focus circles match.
     private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 44, height: 44) }
 
     /// A press while the controls are hidden only brings them back.
@@ -160,6 +159,28 @@ struct NowPlayingView: View {
     }
 
     private func toggle(_ choice: Panel) { withAnimation(.smooth) { panel = panel == choice ? .none : choice } }
+}
+
+/// Now Playing's icon buttons, as Apple Music draws them: a plain symbol, and a glass circle that
+/// lifts only on the one with focus.
+private struct IconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration) }
+
+    private struct Icon: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .padding(16)
+                // Light glass with a dark symbol, as tvOS's own glass buttons look when focused.
+                .glassEffect(focused ? .regular.tint(.white.opacity(0.85)).interactive() : .identity, in: .circle)
+                .scaleEffect(focused && !configuration.isPressed ? 1.15 : 1)
+                .shadow(color: .black.opacity(focused ? 0.3 : 0), radius: 12, y: 8)
+                .animation(.easeOut(duration: 0.16), value: focused)
+        }
+    }
 }
 
 /// The cover's colors, flowing slowly like a lava lamp: the mesh's middle point roams most of the
