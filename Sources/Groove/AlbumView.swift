@@ -109,20 +109,28 @@ struct AlbumView: View {
 /// A link that reads as text, the way Apple Music shows an album's artist: secondary until
 /// focused, then white and lifted a little.
 struct TextLinkStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Link(configuration: configuration) }
+    var font: Font = .title3
+    /// Full white even unfocused (a title), rather than secondary (an artist).
+    var bright = false
+    var anchor: UnitPoint = .leading
+    func makeBody(configuration: Configuration) -> some View { Link(configuration: configuration, font: font, bright: bright, anchor: anchor) }
 
     private struct Link: View {
         let configuration: Configuration
+        let font: Font
+        let bright: Bool
+        let anchor: UnitPoint
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             configuration.label
-                .font(.title3)
-                .foregroundStyle(focused ? Color.primary : Color.secondary)
+                .font(font)
+                .foregroundStyle(focused || bright ? Color.primary : Color.secondary)
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .background(.white.opacity(focused ? 0.15 : 0), in: Capsule())
                 .padding(.horizontal, -16)  // the text lines up with the title; the focus capsule reaches past it
-                .scaleEffect(focused && !configuration.isPressed ? 1.05 : 1, anchor: .leading)
+                .padding(.vertical, bright ? -8 : 0)  // a title keeps its place in the layout
+                .scaleEffect(focused && !configuration.isPressed ? 1.05 : 1, anchor: anchor)
                 .animation(.easeOut(duration: 0.16), value: focused)
         }
     }

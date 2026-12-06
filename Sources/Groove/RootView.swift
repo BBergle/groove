@@ -33,7 +33,7 @@ struct RootView: View {
         }
         .environment(\.returnsFromNowPlaying, returns)
         .onChange(of: playback.queueStarts) { nowPlaying = true }
-        .fullScreenCover(isPresented: $nowPlaying, onDismiss: { returns += 1 }) { NowPlayingView() }
+        .fullScreenCover(isPresented: $nowPlaying, onDismiss: { returns += 1 }) { NowPlayingView(open: show) }
         // The remote's play/pause works on every screen, as in Apple Music.
         .background { TabReselect { popToTop() } }
         .onPlayPauseCommand { if playback.current != nil { playback.toggle() } }
@@ -45,6 +45,17 @@ struct RootView: View {
         #endif
         .sheet(item: Binding(get: { actions.adding.map(SongBatch.init) }, set: { actions.adding = $0?.songs })) {
             AddToPlaylistSheet(songs: $0.songs)
+        }
+    }
+
+    /// A page from Now Playing (its album or artist): on the tab being browsed (Home from
+    /// Settings), with Now Playing closed.
+    private func show(_ route: Route) {
+        nowPlaying = false
+        switch tab {
+        case .home, .settings: tab = .home; homePath.append(route)
+        case .library: libraryPath.append(route)
+        case .search: searchPath.append(route)
         }
     }
 

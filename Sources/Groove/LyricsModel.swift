@@ -32,6 +32,11 @@ final class LyricsModel {
             } else {
                 found = await LRCLib.find(song)
             }
+            // A search cut short (song changed, screen closed) found nothing; don't remember that.
+            if Task.isCancelled {
+                if songId == song.id { songId = nil; loading = false }  // so the next look tries again
+                return
+            }
             cache[song.id] = found
             order.append(song.id)
             if order.count > 20 { cache.removeValue(forKey: order.removeFirst()) }

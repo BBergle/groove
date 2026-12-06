@@ -8,6 +8,8 @@ struct NowPlayingView: View {
     @Environment(Account.self) private var account
     @Environment(LibraryActions.self) private var actions
     @Environment(\.dismiss) private var dismiss
+    /// Opens a page behind Now Playing and closes it.
+    var open: (Route) -> Void = { _ in }
     @State private var lyrics = LyricsModel()
     @State private var colors = CoverPalette.quiet
     @State private var panel = NowPlayingView.initialPanel
@@ -131,10 +133,20 @@ struct NowPlayingView: View {
             CoverImage(coverId: song.coverArt, size: idle ? (compact ? 520 : 640) : (compact ? 420 : 460), holdsPrevious: true)
                 .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
             ZStack(alignment: compact ? .leading : .center) {
+                // The title opens its album, the artist their page (Now Playing closes on the way).
                 VStack(alignment: compact ? .leading : .center, spacing: 16) {
-                    Text(song.title).font(.title2.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(song.displayArtist ?? song.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                    Button { act { song.albumId.map { open(.album($0)) } } } label: {
+                        Text(song.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(TextLinkStyle(font: .title2.bold(), bright: true, anchor: compact ? .leading : .center))
+                    .disabled(song.albumId == nil)
+                    Button { act { song.artistId.map { open(.artist($0)) } } } label: {
+                        Text(song.displayArtist ?? song.artist ?? "").lineLimit(1)
+                    }
+                    .buttonStyle(TextLinkStyle(anchor: compact ? .leading : .center))
+                    .disabled(song.artistId == nil)
                 }
+                .focusSection()
                 .multilineTextAlignment(compact ? .leading : .center)
                 .id(compact)
                 // The old layout goes at once; the new one shows as the cover arrives.
