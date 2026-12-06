@@ -131,6 +131,24 @@ final class TrackLoaderTests: XCTestCase {
         XCTAssertTrue(played == (try samples(AVAudioFile(forReading: source))))
     }
 
+    /// A FLAC the server transcoded on the fly carries no length: the decoder sees a song of no
+    /// frames. The loader counts them and writes the count into the header.
+    func testATranscodedFLACGetsItsLength() throws {
+        let file = try flac()
+        let before = try samples(AVAudioFile(forReading: file))
+        let handle = try FileHandle(forUpdating: file)
+        let head = try XCTUnwrap(try handle.read(upToCount: 22))
+        try handle.seek(toOffset: 21)
+        try handle.write(contentsOf: Data([head[21] & 0xF0, 0, 0, 0, 0]))  // as ffmpeg leaves it, writing to a pipe
+        try handle.close()
+        XCTAssertEqual(try AVAudioFile(forReading: file).length, 0)
+
+        TrackLoader.writeLength(of: file)
+        let repaired = try AVAudioFile(forReading: file)
+        XCTAssertEqual(repaired.length, 20 * 44_100)
+        XCTAssertTrue(try samples(repaired) == before)
+    }
+
     /// A FLAC is handed over to play before all of it is here; the file ends up whole either way.
     func testAFLACIsPlayableBeforeItIsWhole() async throws {
         let source = try flac()

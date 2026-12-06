@@ -91,13 +91,16 @@ actor TrackLoader {
         return try await download.task.value
     }
 
-    /// The song's file as soon as it can be played. A FLAC plays once its start is here: `growing`
-    /// then follows the rest of the download. Anything else, and a FLAC that doesn't know its own
-    /// length yet (one the server is transcoding), comes whole, with `growing` nil.
+    /// The song's file as soon as it can be played. A FLAC or AIFF plays once its start is here:
+    /// `growing` then follows the rest of the download. Anything else comes whole, with `growing`
+    /// nil. Measured, half a file of each kind: MP3 and AAC give other samples where the file is
+    /// opened again (their decoders carry state from frame to frame), an M4A doesn't open at all,
+    /// a WAV reports only the length that is there, and a FLAC the server is transcoding has no
+    /// length until it ends.
     func playable(_ song: Song, client: any MusicServer, keep: Set<String> = []) async throws -> (url: URL, growing: Growing?) {
         if let url = used(song) { return (url, nil) }
         let download = try start(song, client: client, keep: keep)
-        guard appleDecodes(song), song.suffix?.lowercased() == "flac" else {
+        guard appleDecodes(song), ["flac", "aif", "aiff"].contains(song.suffix?.lowercased() ?? "") else {
             defer { finished(song.id, download.task, keep: keep) }
             return (try await download.task.value, nil)
         }
@@ -158,6 +161,7 @@ actor TrackLoader {
         let task = Task { () throws -> URL in
             _ = await before?.result
             try await download.run(from: source)
+            Self.writeLength(of: url)
             Self.label(url, song)
             return url
         }
@@ -173,6 +177,25 @@ actor TrackLoader {
         if loading[id]?.task == task { loading[id] = nil }  // not a newer download of the same song
         if stopping[id] == task { stopping[id] = nil }
         evict(keeping: keep.union([id]))
+    }
+
+    /// A FLAC made as it is sent (Navidrome transcoding an Ogg or Opus file through ffmpeg) says
+    /// nothing of its length in its header, since the encoder couldn't go back to write it. The
+    /// decoder then reports a song of no frames: it would end as it starts, and nothing could be
+    /// timed against its end. Counts the frames and writes the count where it belongs (the 36 bits
+    /// after the sample format in STREAMINFO). The audio isn't touched.
+    static func writeLength(of file: URL) {
+        guard file.pathExtension == "flac", let audio = try? AVAudioFile(forReading: file), audio.length == 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 1 << 16) else { return }
+        while (try? audio.read(into: buffer)) != nil, buffer.frameLength > 0 {}
+        let frames = UInt64(audio.framePosition)
+        guard frames > 0, let handle = try? FileHandle(forUpdating: file) else { return }
+        defer { try? handle.close() }
+        // "fLaC", then STREAMINFO as the first block: its 22nd byte holds the top 4 bits of the count.
+        guard let head = try? handle.read(upToCount: 22), head.count == 22, head.starts(with: Data("fLaC".utf8)), head[4] & 0x7F == 0 else { return }
+        let count = [(head[21] & 0xF0) | UInt8(frames >> 32 & 0x0F)] + (0..<4).map { UInt8(frames >> (24 - 8 * $0) & 0xFF) }
+        try? handle.seek(toOffset: 21)
+        try? handle.write(contentsOf: Data(count))
     }
 
     /// Whether what is here of a FLAC already opens and tells the song's full length. One that

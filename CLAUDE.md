@@ -152,11 +152,13 @@ the owner's working preferences. Read it too if it exists.
 14. **A page's `.task` runs again every time the page shows again** (back from a pushed page, a
     tab switch). Reading again there is fine; emptying a list first is not: the page loses its
     scroll place, and focus, with no tile to return to, falls to the page's default.
-15. **A song can play while it still downloads, FLAC only.** The decoder sees what was there
-    when the file was opened, so a read stops short of the song's end; `Run.refresh` then opens
-    the file again at the same frame (the samples are the whole file's, by test). Only a FLAC
-    that already tells its full length plays this way (`TrackLoader.playable`): the length
-    `AVAudioFile` reports for any other half-downloaded file is wrong.
+15. **A song can play while it still downloads: FLAC and AIFF only.** The decoder sees what was
+    there when the file was opened, so a read stops short of the song's end; `Run.refresh` then
+    opens the file again at the same frame (the samples are the whole file's, by test). Measured
+    on half a file of each kind: MP3 and AAC give other samples at the reopening, M4A doesn't
+    open, WAV reports only the length that is there, and a FLAC the server transcodes has no
+    length at all (`TrackLoader.writeLength` fills it in once the file is whole). Never trust
+    `AVAudioFile.length` of any other half-downloaded file.
 
 ## Style
 

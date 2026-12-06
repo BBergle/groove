@@ -32,6 +32,10 @@ final class Playback {
     private(set) var isLoading = false
     private(set) var positionMs = 0
     private(set) var error: String?
+    /// The song has been silent for a moment while its file downloads (before it starts, or
+    /// because it plays faster than it arrives). Now Playing says so.
+    private(set) var isWaiting = false
+    @ObservationIgnored private var waitingSince: Date?
     /// The sound path as the engine set it up for the track playing.
     private(set) var audio = AudioDetails()
 
@@ -392,6 +396,17 @@ final class Playback {
     /// Follows the engine: position, play state, and the join into the next track.
     private func tick() {
         isPlaying = engine.isPlaying && wantsPlay && !engine.hasEnded
+        // Said only after a second and a half: most songs are here before anyone could read it.
+        if wantsPlay, error == nil, isLoading || engine.isHolding {
+            if let since = waitingSince {
+                if !isWaiting, Date().timeIntervalSince(since) > 1.5 { isWaiting = true }
+            } else {
+                waitingSince = Date()
+            }
+        } else {
+            waitingSince = nil
+            if isWaiting { isWaiting = false }
+        }
         // After the last track the player's clock runs on over silence: hold the position at the end.
         guard !isLoading, !engine.hasEnded, let position = engine.position() else { return }
         if let starting {
@@ -435,6 +450,9 @@ final class Playback {
     }
 
     private func ended() {
+        // Stale: a skip or a jump came in the song's last moment, and something new is loading or
+        // has started since the engine ran out. Acting on it would skip a song or stop the music.
+        guard !isLoading, starting == nil, engine.hasEnded else { return }
         // The engine ran out with songs still queued: the next one's file never came, or it was
         // queued in this song's last moment. Go on the slow way, which says what went wrong.
         if wantsPlay, let next = following() {

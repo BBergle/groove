@@ -75,6 +75,8 @@ final class AudioEngine: @unchecked Sendable {
         var details = AudioDetails()
         /// Channels of the mixer → output connection: what actually reaches tvOS.
         var mixChannels = 0
+        /// A deck has run dry waiting for the rest of its file to download.
+        var holding = false
     }
 
     private struct DeckView: @unchecked Sendable {
@@ -176,6 +178,8 @@ final class AudioEngine: @unchecked Sendable {
 
     var isPlaying: Bool { engine.isRunning && decks.contains { $0.player.isPlaying } }
     var hasEnded: Bool { shared.withLock { $0.ended } }
+    /// Silent for now: the song plays faster than its file arrives, or a jump went past what is here.
+    var isHolding: Bool { shared.withLock { $0.holding } }
     /// A track is loaded (playing or paused), so resuming makes sense.
     var hasTrack: Bool { shared.withLock { !$0.views.isEmpty } }
     var details: AudioDetails {
@@ -239,7 +243,7 @@ final class AudioEngine: @unchecked Sendable {
         }
         fill(deck)
         if deck.outstanding == 0, run.stalled {
-            deck.held = true  // a jump past what has downloaded: nothing to play yet
+            hold(deck, true)  // a jump past what has downloaded: nothing to play yet
         } else if play {
             deck.player.play()
         }
@@ -333,7 +337,7 @@ final class AudioEngine: @unchecked Sendable {
         deck.run = nil
         deck.fading = false
         deck.handedOver = false
-        deck.held = false
+        hold(deck, false)
         deck.player.stop()
         deck.player.volume = 1
     }
@@ -398,7 +402,7 @@ final class AudioEngine: @unchecked Sendable {
                         }
                         if deck.outstanding == 0, deck.run?.stalled == true {
                             deck.player.pause()
-                            deck.held = true
+                            self.hold(deck, true)
                             self.log.info("Ran dry waiting for the rest of the file")
                         }
                         self.fill(deck)
@@ -423,6 +427,11 @@ final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    private func hold(_ deck: Deck, _ held: Bool) {
+        deck.held = held
+        shared.withLock { $0.holding = decks.contains(where: \.held) }
+    }
+
     /// The file playing is still downloading and has been read as far as it had come: carries on
     /// once a good piece more is here (so it isn't opened again for every packet). If the sound
     /// has run dry by then (the music plays faster than it arrives, or a jump went past what is
@@ -437,7 +446,7 @@ final class AudioEngine: @unchecked Sendable {
                 run.stalled = false
                 self.fill(deck)
                 if deck.held, deck.outstanding > 0 {
-                    deck.held = false
+                    self.hold(deck, false)
                     if !self.paused { deck.player.play() }
                 }
             }

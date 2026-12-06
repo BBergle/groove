@@ -161,6 +161,10 @@ struct NowPlayingView: View {
             if let error = playback.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
+            } else if playback.isWaiting {
+                // Silence with a reason: the song's file is still on its way.
+                Label("Downloading “\(song.title)”…", systemImage: "arrow.down.circle").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).transition(.opacity)
             }
             Timeline(focus: $timelineFocused, hidden: idle, activity: wake, nudge: keepAwake) { act { playback.toggle() } }
             HStack(spacing: 36) {
@@ -183,6 +187,7 @@ struct NowPlayingView: View {
             .defaultFocus($heartFocused, true, priority: .userInitiated)
         }
         .animation(.easeInOut(duration: 0.3), value: playback.error)
+        .animation(.easeInOut(duration: 0.3), value: playback.isWaiting)
     }
 
     /// The same size for every symbol, so the focus circles match.

@@ -60,9 +60,9 @@ Groove's engine (`Sources/Groove/Core/AudioEngine.swift`) is built on AVAudioEng
   format join sample-exactly (gapless). A change of sample rate or channel count between tracks
   restarts the output: a short gap at that join only, unless crossfade is on.
 - Songs are downloaded to a cache on the device (Settings → Cache: 1 to 10 GB for songs and
-  covers together, the space used, and Clear Cache). A FLAC starts playing
-  while the rest of it downloads, so a 300 MB hi-res track starts at once; other formats are
-  downloaded whole first. Download Ahead (Settings → Playback: 1, 3, 5 or 10 songs) readies
+  covers together, the space used, and Clear Cache). A FLAC or AIFF starts
+  playing while the rest of it downloads, so a 300 MB hi-res track starts at once; other formats
+  are downloaded whole first (half an MP3, AAC, ALAC or WAV file can't be read exactly). Download Ahead (Settings → Playback: 1, 3, 5 or 10 songs) readies
   what's coming.
 - Crossfade (Settings → Playback: 3/6/9/12 s) blends songs of different albums on a second
   player, with equal-power fades applied to the samples and the incoming track started on the
